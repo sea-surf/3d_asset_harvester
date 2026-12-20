@@ -1,0 +1,282 @@
+[package]
+name = "visloc-rs"
+version = "0.5.0"
+edition = "2021"
+rust-version = "1.88"
+license = "MIT OR Apache-2.0"
+description = "Visual localization foundation library using SfM / visual maps."
+readme = "README.md"
+documentation = "https://docs.rs/visloc-rs"
+homepage = "https://github.com/rsasaki0109/visloc-rs"
+repository = "https://github.com/rsasaki0109/visloc-rs"
+# Allowlist the published package: the repository also carries ~80 MB of
+# benchmark evidence, docs media, and work logs that would push the crate
+# far past crates.io's size limit and are useless to a dependent build.
+include = [
+    "/src/**",
+    "/examples/**",
+    "/configs/**",
+    "/README.md",
+    "/LICENSE-APACHE",
+    "/LICENSE-MIT",
+]
+keywords = ["visual-localization", "sfm", "colmap", "pnp", "slam"]
+categories = ["computer-vision", "science::robotics"]
+
+[package.metadata.docs.rs]
+all-features = true
+
+[workspace]
+members = [
+    "crates/core",
+    "crates/vision",
+    "crates/io",
+    "crates/gsplat-core",
+    "crates/gsplat-render",
+    "crates/gsplat-train",
+    "crates/gsplat-cpu",
+    "crates/sift-gpu",
+    "crates/ba-gpu",
+    "crates/mvs",
+    "crates/dpvo-cuda-runtime",
+    "crates/gsplat-cuda",
+    "pipelines/localization",
+    "pipelines/tracking",
+    "pipelines/mapping",
+    "pipelines/slam",
+    "pipelines/fusion",
+    "pipelines/basalt",
+    "pipelines/objects",
+    "pipelines/navigation",
+    "pipelines/map-localize",
+]
+resolver = "2"
+
+# Build-level speed lever for the real-time VI-SLAM push: fat LTO,
+# single codegen unit, and no unwind tables, layered on top of the
+# default `release` profile without changing it (other binaries/tests
+# keep the historical release profile). Build with
+# `cargo build --profile release-rt ...`; output lands in
+# `target/release-rt/` instead of `target/release/`. This is a pure
+# codegen change -- it must not alter any algorithm's output, so any use
+# of it is verified bit-identical (VIO trajectory hash) against the
+# `release` profile before being adopted for real measurements.
+[profile.release-rt]
+inherits = "release"
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+
+# Debug builds and tests optimize the dependencies (nalgebra, faer, image,
+# ...) but not the workspace crates, which keep full debug info and
+# overflow checks. On 4 cores this halves the `visloc-slam` unit tests
+# (293 s -> 154 s) and cuts `mono_inertial_synthetic` from 79 s to 55 s,
+# with no slower cold build. `ros2/visloc-ros2` does the same.
+[profile.dev.package."*"]
+opt-level = 2
+
+[workspace.package]
+version = "0.5.0"
+edition = "2021"
+rust-version = "1.88"
+license = "MIT OR Apache-2.0"
+description = "Visual localization foundation library using SfM / visual maps."
+readme = "README.md"
+documentation = "https://docs.rs/visloc-rs"
+homepage = "https://github.com/rsasaki0109/visloc-rs"
+repository = "https://github.com/rsasaki0109/visloc-rs"
+keywords = ["visual-localization", "sfm", "colmap", "pnp", "slam"]
+categories = ["computer-vision", "science::robotics"]
+
+[workspace.dependencies]
+nalgebra = "0.33"
+rand = { version = "0.8", features = ["small_rng"] }
+rayon = "1"
+sha2 = "0.11"
+thiserror = "2"
+bytemuck = { version = "1", features = ["derive"] }
+pollster = "1"
+wgpu = "30"
+wide = "0.7"
+
+[features]
+default = []
+image-io = ["visloc-io/image-io"]
+# Compile-time opt-in for the Basalt timing sidecar and instrumentation.
+# The environment variable is intentionally ignored by the canonical/default
+# build; use `--features basalt-timing-breakdown` to enable it.
+basalt-timing-breakdown = ["visloc-basalt/basalt-timing-breakdown"]
+# Capacity-only LM Householder/GEMV workspace reuse is opt-in.  The default
+# keeps the historical per-factor allocation path available for parity and
+# regression isolation; enabling this feature changes ownership only.
+basalt-lm-workspace-reuse = ["visloc-basalt/basalt-lm-workspace-reuse"]
+# Phase-27: pass-through to enable in-Rust SuperPoint ONNX inference
+# in the vision crate. Combine with `image-io` for the EuRoC demo
+# wiring (`--feature-extractor superpoint-onnx --superpoint-onnx-model
+# <path>`). See `docs/superpoint_onnx_runtime_plan.md`.
+onnx-inference = ["visloc-vision/onnx-inference", "visloc-slam/onnx-inference", "visloc-objects/onnx-inference", "dep:ndarray"]
+# As above, but with the CUDA execution provider (GPU SuperPoint inference,
+# CPU fallback). See `crates/vision/Cargo.toml` for the runtime requirements.
+onnx-cuda = ["onnx-inference", "visloc-vision/onnx-cuda"]
+# Adds the exact GPU descriptor matcher (`--gpu-matcher-dll`). See
+# `crates/vision/Cargo.toml`; a missing kernel library falls back to the CPU.
+gpu-matcher = ["visloc-vision/gpu-matcher"]
+# wgpu SfM acceleration (SIFT extraction, batched matching, global bundle
+# adjustment) for the SfM examples, e.g. `colmap ... --SiftExtraction.use_gpu 1`.
+# Same toolchain boundary as the gsplat GPU crates (Rust >= 1.85), opt-in.
+gpu = ["dep:visloc-sift-gpu", "visloc-sift-gpu/gpu", "dep:visloc-ba-gpu", "visloc-ba-gpu/gpu"]
+# Opt-in global allocator swap (mimalloc) for allocation-heavy binaries
+# such as the Basalt VI-SLAM demos, whose LM trial loop allocates a
+# scratch buffer per factor per trial. Purely a runtime allocator swap;
+# must not change any algorithm's output (verified bit-identical via VIO
+# trajectory hash before being adopted for real measurements).
+mimalloc-global = ["dep:mimalloc"]
+# Best-effort OS thread priority hints (above-normal for the online demo's
+# frontend/decode/estimator threads, below-normal for its mapper thread) so
+# the real-time VI-SLAM demo keeps up under CPU contention from other
+# processes on a shared machine. Purely a scheduler hint via the small
+# `thread-priority` crate; every call ignores its `Result`, so an
+# unsupported platform or missing OS privilege silently no-ops. Must not and
+# does not change any algorithm's output (verified bit-identical via VIO
+# trajectory/MargData hash before being adopted for real measurements). See
+# `pipelines/basalt/src/rt_priority.rs`.
+basalt-rt-priority = ["visloc-basalt/basalt-rt-priority"]
+
+[dependencies]
+nalgebra = { workspace = true }
+serde_json = { version = "1", features = ["float_roundtrip"] }
+sha2 = { workspace = true }
+memmap2 = "0.9"
+visloc-core = { path = "crates/core", version = "0.5.0" }
+visloc-vision = { path = "crates/vision", version = "0.5.0" }
+visloc-io = { path = "crates/io", version = "0.5.0" }
+visloc-localization = { path = "pipelines/localization", version = "0.5.0" }
+visloc-tracking = { path = "pipelines/tracking", version = "0.5.0" }
+visloc-mapping = { path = "pipelines/mapping", version = "0.5.0" }
+visloc-slam = { path = "pipelines/slam", version = "0.5.0" }
+visloc-fusion = { path = "pipelines/fusion", version = "0.5.0" }
+visloc-basalt = { path = "pipelines/basalt", version = "0.5.0" }
+visloc-objects = { path = "pipelines/objects", version = "0.5.0" }
+visloc-navigation = { path = "pipelines/navigation", version = "0.5.0" }
+ndarray = { version = "0.17", optional = true }
+visloc-sift-gpu = { path = "crates/sift-gpu", version = "0.5.0", optional = true }
+visloc-ba-gpu = { path = "crates/ba-gpu", version = "0.5.0", optional = true }
+mimalloc = { version = "0.1", optional = true }
+
+[[example]]
+name = "colmap"
+path = "examples/colmap.rs"
+required-features = ["image-io"]
+
+[[example]]
+name = "multi_session_place_recognition_kitti_demo"
+path = "examples/multi_session_place_recognition_kitti_demo.rs"
+required-features = ["image-io"]
+
+[[example]]
+name = "multi_session_stereo_metric_merge_kitti_demo"
+path = "examples/multi_session_stereo_metric_merge_kitti_demo.rs"
+required-features = ["image-io"]
+
+[[example]]
+name = "localize_from_common_image"
+path = "examples/localize_from_common_image.rs"
+required-features = ["image-io"]
+
+[[example]]
+name = "track_image_sequence_from_common_images"
+path = "examples/track_image_sequence_from_common_images.rs"
+required-features = ["image-io"]
+
+[[example]]
+name = "track_timestamped_image_sequence_with_gnss_prior"
+path = "examples/track_timestamped_image_sequence_with_gnss_prior.rs"
+required-features = ["image-io"]
+
+[[example]]
+name = "load_kitti_image_sequence"
+path = "examples/load_kitti_image_sequence.rs"
+required-features = ["image-io"]
+
+[[example]]
+name = "deep_localization_demo"
+path = "examples/deep_localization_demo.rs"
+required-features = ["image-io"]
+
+[[example]]
+name = "euroc_online_slam_vi_image_demo"
+path = "examples/euroc_online_slam_vi_image_demo/main.rs"
+required-features = ["image-io"]
+
+[[example]]
+name = "relocalization_7scenes_demo"
+path = "examples/relocalization_7scenes_demo.rs"
+required-features = ["image-io"]
+
+[[example]]
+name = "multi_session_lifelong_demo"
+path = "examples/multi_session_lifelong_demo.rs"
+required-features = ["image-io"]
+
+[[example]]
+name = "superpoint_onnx_throughput"
+path = "examples/superpoint_onnx_throughput.rs"
+required-features = ["image-io", "onnx-inference"]
+
+[[example]]
+name = "yolox_track_demo"
+path = "examples/yolox_track_demo.rs"
+required-features = ["image-io", "onnx-inference"]
+
+[[example]]
+name = "deep_frontend_onnx_demo"
+path = "examples/deep_frontend_onnx_demo.rs"
+required-features = ["image-io", "onnx-inference"]
+
+[[example]]
+name = "deep_stereo_slam"
+path = "examples/deep_stereo_slam.rs"
+required-features = ["image-io", "onnx-inference"]
+
+[[example]]
+name = "vpr_global_descriptor_demo"
+path = "examples/vpr_global_descriptor_demo.rs"
+required-features = ["image-io", "onnx-inference"]
+
+[[example]]
+name = "learned_retrieval_candidates"
+path = "examples/learned_retrieval_candidates.rs"
+
+[[example]]
+name = "materialize_learned_rig_candidates"
+path = "examples/materialize_learned_rig_candidates.rs"
+
+[[example]]
+name = "admit_learned_rig_rotation_cycles"
+path = "examples/admit_learned_rig_rotation_cycles.rs"
+
+[[example]]
+name = "euroc_dpvo_vo_demo"
+path = "examples/euroc_dpvo_vo_demo.rs"
+required-features = ["image-io", "onnx-inference"]
+
+[[example]]
+name = "basalt_euroc_vio_demo"
+path = "examples/basalt_euroc_vio_demo.rs"
+
+[[example]]
+name = "fixed_sift_descriptor_probe"
+path = "examples/fixed_sift_descriptor_probe.rs"
+required-features = ["image-io"]
+
+[[example]]
+name = "vlfeat_detector_diagnostic"
+path = "examples/vlfeat_detector_diagnostic.rs"
+required-features = ["image-io"]
+
+[dev-dependencies]
+# 7-Scenes relocalization benchmark needs raw 16-bit depth PNGs (mm); the io
+# crate's grayscale loader normalizes to [0,1] and loses metric depth, so the
+# example reads depth directly. Pinned to the io crate's image version.
+image = { version = "=0.25.5", default-features = false, features = ["png"] }
+rayon = "1"

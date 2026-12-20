@@ -1,0 +1,1772 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>3DGS &amp; Mesh Asset Harvester</title>
+<style>
+  :root {
+    --bg: #0b0e13;
+    --surface: rgba(19, 24, 32, 0.93);
+    --surface-solid: #141a23;
+    --surface-2: #1c2430;
+    --border: rgba(255, 255, 255, 0.10);
+    --ink: #ecf0f6;
+    --muted: #93a0b4;
+    --accent: #38bdf8;
+    --accent-2: #76b900;
+    --danger: #f43f5e;
+    --radius: 12px;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100%;
+    background: var(--bg); color: var(--ink);
+    font-family: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    overflow: hidden;
+  }
+
+  header.topbar {
+    position: fixed; top: 0; left: 0; right: 0; height: 58px; z-index: 40;
+    background: rgba(13, 17, 23, 0.94);
+    border-bottom: 1px solid var(--border);
+    backdrop-filter: blur(10px);
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 0 18px; gap: 14px;
+  }
+  .brand {
+    display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 15px;
+    letter-spacing: -0.01em; white-space: nowrap;
+  }
+  .brand-dot {
+    width: 10px; height: 10px; border-radius: 50%;
+    background: linear-gradient(135deg, var(--accent), var(--accent-2));
+    box-shadow: 0 0 10px rgba(56, 189, 248, 0.5);
+  }
+  nav.tabs {
+    display: flex; gap: 6px; background: #090c10; padding: 4px;
+    border-radius: 10px; border: 1px solid var(--border);
+  }
+  nav.tabs button {
+    border: 0; background: transparent; color: var(--muted);
+    font: inherit; font-size: 13px; font-weight: 500;
+    padding: 7px 14px; border-radius: 7px; cursor: pointer;
+    transition: all 0.15s ease; white-space: nowrap;
+  }
+  nav.tabs button:hover { color: var(--ink); background: rgba(255,255,255,0.04); }
+  nav.tabs button.active {
+    background: var(--surface-2); color: #fff; font-weight: 600;
+    box-shadow: inset 0 0 0 1px rgba(56, 189, 248, 0.45);
+  }
+  nav.tabs button.active.nurec-tab {
+    box-shadow: inset 0 0 0 1px rgba(118, 185, 0, 0.65);
+    color: #d9f99d;
+  }
+
+  .top-right { display: flex; align-items: center; gap: 10px; font-size: 12px; }
+  select.run-picker {
+    background: var(--surface-2); color: var(--ink); border: 1px solid var(--border);
+    border-radius: 8px; padding: 6px 10px; font: inherit; font-size: 12.5px; cursor: pointer;
+  }
+  .hw-badge {
+    padding: 5px 10px; border-radius: 999px; font-size: 11.5px; font-weight: 600;
+    border: 1px solid var(--border); white-space: nowrap;
+  }
+  .hw-badge.notebook { background: rgba(56, 189, 248, 0.12); color: #7dd3fc; border-color: rgba(56,189,248,0.3); }
+  .hw-badge.cuda { background: rgba(118, 185, 0, 0.16); color: #bef264; border-color: rgba(118,185,0,0.4); }
+
+  #gl-stage {
+    position: fixed; top: 58px; left: 0; right: 0; bottom: 0; z-index: 1;
+    background: radial-gradient(circle at 55% 45%, #18202c 0%, #090c10 100%);
+  }
+  canvas#gl { width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; }
+  canvas#gl:active { cursor: grabbing; }
+  #gl-loading {
+    position: fixed; top: 74px; left: 50%; transform: translateX(-50%); z-index: 30;
+    background: rgba(14, 18, 25, 0.94); border: 1px solid rgba(56,189,248,0.35);
+    padding: 8px 16px; border-radius: 999px; font-size: 12.5px; color: var(--accent);
+    font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.5);
+  }
+
+  /* Window 1: Upload */
+  #win-upload {
+    position: fixed; top: 58px; left: 0; right: 0; bottom: 0; z-index: 20;
+    background: var(--bg); overflow-y: auto; padding: 28px 24px 48px;
+  }
+  .upload-grid {
+    max-width: 1040px; margin: 0 auto;
+    display: grid; grid-template-columns: 1.15fr 0.85fr; gap: 22px;
+  }
+  @media (max-width: 860px) { .upload-grid { grid-template-columns: 1fr; } }
+
+  .card {
+    background: var(--surface-solid); border: 1px solid var(--border);
+    border-radius: var(--radius); padding: 20px 22px;
+  }
+  .card h2 { margin: 0 0 6px; font-size: 17px; font-weight: 600; }
+  .card p.sub { margin: 0 0 16px; font-size: 13px; color: var(--muted); line-height: 1.5; }
+
+  .dropzone {
+    border: 2px dashed rgba(56, 189, 248, 0.35);
+    background: rgba(56, 189, 248, 0.04);
+    border-radius: 10px; padding: 24px 18px; text-align: center;
+    cursor: pointer; transition: all 0.15s ease; margin-bottom: 14px;
+  }
+  .dropzone:hover, .dropzone.dragover {
+    border-color: var(--accent); background: rgba(56, 189, 248, 0.09);
+  }
+  .dropzone strong { display: block; font-size: 14px; margin-bottom: 4px; color: #e0f2fe; }
+  .dropzone span { font-size: 12.5px; color: var(--muted); }
+
+  .field { margin-bottom: 11px; }
+  .field label {
+    display: flex; justify-content: space-between; align-items: center;
+    font-size: 12px; font-weight: 500; color: #cbd5e1; margin-bottom: 4px;
+  }
+  .field input[type="text"], .field input[type="number"], .field select {
+    width: 100%; background: #0d1117; color: var(--ink);
+    border: 1px solid var(--border); border-radius: 8px;
+    padding: 7px 10px; font: inherit; font-size: 12.5px;
+  }
+  .field input[type="range"] { width: 100%; accent-color: var(--accent); margin: 2px 0; }
+
+  .mode-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 14px; }
+  .mode-card {
+    border: 1px solid var(--border); background: #0d1117; border-radius: 10px;
+    padding: 11px 12px; cursor: pointer; transition: all 0.15s;
+  }
+  .mode-card.selected { border-color: var(--accent); background: rgba(56, 189, 248, 0.08); }
+  .mode-card.selected.nurec { border-color: var(--accent-2); background: rgba(118, 185, 0, 0.10); }
+  .mode-card .m-title { font-size: 13px; font-weight: 600; margin-bottom: 3px; }
+  .mode-card .m-desc { font-size: 11.5px; color: var(--muted); line-height: 1.4; }
+
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    border: 1px solid var(--border); border-radius: 8px;
+    padding: 8px 12px; font: inherit; font-size: 12.5px; font-weight: 600;
+    cursor: pointer; background: var(--surface-2); color: var(--ink);
+    text-decoration: none; transition: all 0.15s;
+  }
+  .btn:hover { filter: brightness(1.12); }
+  .btn.sm { padding: 5px 9px; font-size: 11.5px; }
+  .btn.primary { background: #0284c7; border-color: #38bdf8; color: #fff; }
+  .btn.nurec-btn { background: #4d7c0f; border-color: #84cc16; color: #fff; }
+  .btn.full { width: 100%; }
+
+  pre.console {
+    background: #07090d; border: 1px solid var(--border); border-radius: 8px;
+    padding: 12px; height: 220px; overflow-y: auto; margin: 10px 0 0;
+    font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+    font-size: 11.5px; color: #94a3b8; line-height: 1.45; white-space: pre-wrap;
+  }
+  .progress-wrap {
+    height: 7px; background: #0b0f15; border-radius: 99px; overflow: hidden;
+    border: 1px solid var(--border); margin: 10px 0 6px;
+  }
+  .progress-bar {
+    height: 100%; width: 0%; background: linear-gradient(90deg, var(--accent), var(--accent-2));
+    transition: width 0.3s ease;
+  }
+
+  /* Left Floating Control Panels (Windows 2, 3, 4) */
+  .side-panel {
+    position: fixed; top: 72px; left: 16px; width: 344px; max-height: calc(100vh - 88px);
+    overflow-y: auto; z-index: 15;
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: var(--radius); padding: 15px 17px;
+    backdrop-filter: blur(10px);
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+  }
+  .side-panel h3 { margin: 0 0 4px; font-size: 15px; font-weight: 600; }
+  .side-panel p.desc { margin: 0 0 11px; font-size: 12px; color: var(--muted); line-height: 1.45; }
+
+  /* Right Floating YOLO Detected-Class Checkboxes Dock (Shared across Windows 2, 3, 4!) */
+  .yolo-dock {
+    position: fixed; top: 72px; right: 16px; width: 300px; max-height: calc(100vh - 125px);
+    overflow-y: auto; z-index: 15;
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: var(--radius); padding: 14px 15px;
+    backdrop-filter: blur(10px);
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+  }
+  .yolo-dock h4 {
+    margin: 0 0 4px; font-size: 13.5px; font-weight: 600;
+    display: flex; align-items: center; justify-content: space-between;
+  }
+  .yolo-dock p.sub { margin: 0 0 10px; font-size: 11.5px; color: var(--muted); line-height: 1.4; }
+  .cls-list { display: flex; flex-direction: column; gap: 5px; margin: 8px 0 10px; }
+  .cls-item {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 6px 9px; border-radius: 7px; background: rgba(0,0,0,0.28);
+    border: 1px solid var(--border); cursor: pointer; font-size: 12.5px;
+    transition: background 0.12s, border-color 0.12s;
+  }
+  .cls-item:hover { background: rgba(255,255,255,0.05); }
+  .cls-item.checked {
+    background: rgba(56, 189, 248, 0.12);
+    border-color: rgba(56, 189, 248, 0.45);
+  }
+  .cls-left { display: flex; align-items: center; gap: 8px; }
+  .cls-swatch { width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0; }
+  .cls-count { font-family: ui-monospace, monospace; font-size: 11px; color: var(--muted); }
+
+  .seg {
+    display: flex; gap: 4px; background: #0b0e13; padding: 3px;
+    border-radius: 8px; border: 1px solid var(--border); margin-bottom: 11px;
+  }
+  .seg button {
+    flex: 1; border: 0; background: transparent; color: var(--muted);
+    font: inherit; font-size: 12px; font-weight: 500; padding: 6px 8px;
+    border-radius: 6px; cursor: pointer;
+  }
+  .seg button.active { background: var(--surface-2); color: #fff; font-weight: 600; }
+
+  .cam-stepper { display: flex; align-items: center; gap: 8px; margin-bottom: 11px; }
+  .cam-stepper span {
+    flex: 1; text-align: center; font-size: 12px; color: var(--muted);
+    font-family: ui-monospace, SFMono-Regular, monospace;
+  }
+
+  .kv {
+    display: grid; grid-template-columns: auto 1fr; gap: 4px 10px;
+    font-size: 12px; margin: 9px 0 11px; padding: 9px 10px;
+    background: rgba(0,0,0,0.28); border-radius: 8px; border: 1px solid var(--border);
+  }
+  .kv dt { color: var(--muted); }
+  .kv dd { margin: 0; text-align: right; font-family: ui-monospace, monospace; color: #e2e8f0; }
+
+  .dl-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 9px; }
+  .hint-bar {
+    position: fixed; bottom: 14px; right: 16px; z-index: 12;
+    background: rgba(13, 17, 23, 0.85); border: 1px solid var(--border);
+    padding: 6px 12px; border-radius: 8px; font-size: 11.5px; color: var(--muted);
+    pointer-events: none;
+  }
+  .code-box {
+    background: #070a0e; border: 1px solid var(--border); border-radius: 7px;
+    padding: 8px 10px; font-family: ui-monospace, Consolas, monospace;
+    font-size: 11px; color: #bef264; overflow-x: auto; margin-top: 8px;
+    white-space: pre-wrap; word-break: break-all;
+  }
+  details.crop-box {
+    border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px;
+    background: rgba(0,0,0,0.22); margin-bottom: 11px;
+  }
+  details.crop-box summary {
+    cursor: pointer; font-size: 12.5px; font-weight: 600; color: #e2e8f0;
+    user-select: none;
+  }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand">
+    <span class="brand-dot"></span>
+    <span>3DGS &amp; Mesh Asset Harvester</span>
+  </div>
+
+  <nav class="tabs" role="tablist">
+    <button id="tab-1" class="active" onclick="switchWindow(1)">1 &middot; Upload Media</button>
+    <button id="tab-2" onclick="switchWindow(2)">2 &middot; 3D Gaussian Splat</button>
+    <button id="tab-3" onclick="switchWindow(3)">3 &middot; 3D Mesh</button>
+    <button id="tab-4" class="nurec-tab" onclick="switchWindow(4)">4 &middot; Asset Harvester</button>
+  </nav>
+
+  <div class="top-right">
+    <select id="run-select" class="run-picker" title="Active Scene"></select>
+    <span id="hw-pill" class="hw-badge notebook">Detecting GPU&hellip;</span>
+  </div>
+</header>
+
+<div id="gl-stage">
+  <canvas id="gl"></canvas>
+</div>
+<div id="gl-loading" hidden>Loading 3D scene&hellip;</div>
+<div id="gl-hint" class="hint-bar" hidden>
+  Left-drag: orbit &middot; Right/Shift-drag: pan &middot; Wheel: zoom &middot; WASD/QE: fly &middot; &larr;/&rarr;: drone photos
+</div>
+
+<!-- ===================================================================== -->
+<!-- SHARED RIGHT DOCK: YOLO DATASET-DETECTED CLASSES (TABS 2, 3, 4)       -->
+<!-- ===================================================================== -->
+<aside id="yolo-dock" class="yolo-dock" hidden>
+  <h4>
+    <span>Detected Scene Classes (YOLO)</span>
+    <button id="btn-rescan-yolo" class="btn sm" onclick="runDatasetYoloScan()" title="Re-run YOLO on 10 sampled dataset frames">Rescan</button>
+  </h4>
+  <p class="sub">
+    Detected from sampled dataset photos/video frames. Click any checkbox (e.g. <code>[x] tree</code>) to isolate that class and crop out the rest across <strong>3D Splat</strong>, <strong>3D Mesh</strong>, and <strong>Asset Harvester</strong>:
+  </p>
+
+  <div style="display:flex; gap:6px; margin-bottom:8px;">
+    <input id="inp-yolo-prompt" type="text" placeholder="Optional extra class (e.g. dog)"
+           style="flex:1; background:#0d1117; color:var(--ink); border:1px solid var(--border); border-radius:7px; padding:5px 8px; font-size:12px;"
+           onkeydown="if(event.key==='Enter') runDatasetYoloScan()">
+    <button class="btn sm" onclick="clearClassSelection()" title="Uncheck all (show entire scene)">Show All</button>
+  </div>
+
+  <div id="yolo-status" style="font-size:11.5px; color:var(--accent); margin-bottom:6px;"></div>
+  <div id="yolo-class-list" class="cls-list"></div>
+
+  <button id="btn-snap-crop" class="btn sm full" onclick="snapCropToSelectedClasses()" hidden>
+    Center Camera on Checked Class
+  </button>
+</aside>
+
+<!-- ===================================================================== -->
+<!-- WINDOW 1: UPLOAD IMAGES & VIDEOS                                      -->
+<!-- ===================================================================== -->
+<main id="win-upload">
+  <div class="upload-grid">
+    <section class="card">
+      <h2>1. Upload Drone Images &amp; Videos</h2>
+      <p class="sub">
+        Upload RGB drone photos (<code>.JPG</code>/<code>.PNG</code>), orbit videos (<code>.MP4</code>/<code>.MOV</code>),
+        and optional DJI <code>.SRT</code>/<code>.MRK</code> logs — or point directly to a workspace folder.
+      </p>
+
+      <div id="dropzone" class="dropzone" onclick="document.getElementById('file-input').click()">
+        <strong id="drop-label">Drop drone photos &amp; videos here, or click to browse</strong>
+        <span>Supports mixed 20 MP stills (auto XMP DewarpData undistortion) + 1080p/4K MP4 video</span>
+        <input id="file-input" type="file" multiple accept=".jpg,.jpeg,.png,.mp4,.mov,.srt,.mrk" hidden>
+      </div>
+
+      <div class="field">
+        <label><span>Or reconstruct directly from a local folder path</span><span style="color:var(--muted)">faster for large videos</span></label>
+        <div style="display:flex; gap:8px;">
+          <input id="folder-input" type="text" value="assets/drone_imagens_videos" placeholder="e.g. assets/drone_imagens_videos">
+          <button class="btn" onclick="startFolderJob()">Run Folder</button>
+        </div>
+      </div>
+
+      <div class="field">
+        <label><span>Scene / Run Name</span></label>
+        <input id="run-name-input" type="text" value="tree_drone_run2">
+      </div>
+
+      <label style="display:block; font-size:12.5px; font-weight:600; margin:14px 0 7px; color:#cbd5e1;">
+        Compute Profile (Notebook without NVIDIA GPU vs. CUDA / NuRec Workstation)
+      </label>
+      <div class="mode-cards">
+        <div id="mc-notebook" class="mode-card selected" onclick="selectComputeMode('notebook_wgpu')">
+          <div class="m-title">&#128187; Notebook Mode (No CUDA)</div>
+          <div class="m-desc">Runs pure-Rust <code>wgpu</code> (Intel/AMD iGPU) or CPU fallback. Memory-safe streaming SIFT (1024 px, 10k steps).</div>
+        </div>
+        <div id="mc-cuda" class="mode-card nurec" onclick="selectComputeMode('cuda_nurec')">
+          <div class="m-title">&#9889; NVIDIA GPU (CUDA + NuRec)</div>
+          <div class="m-desc">High-density 3DGS preset (8k keypoints, 30k steps) + NVIDIA Omniverse NuRec Cosmos Harmonizer export.</div>
+        </div>
+      </div>
+
+      <div style="display:grid; grid-template-columns:repeat(3, 1fr); gap:10px;">
+        <div class="field">
+          <label><span>Training Steps</span></label>
+          <input id="steps-input" type="number" value="10000" min="0" max="50000" step="1000">
+        </div>
+        <div class="field">
+          <label><span>Max Resolution</span></label>
+          <input id="maxsize-input" type="number" value="1024" min="512" max="3840" step="128">
+        </div>
+        <div class="field">
+          <label><span>Video Frame Step</span></label>
+          <input id="stride-input" type="number" value="10" min="1" max="60">
+        </div>
+      </div>
+
+      <div style="display:flex; align-items:center; justify-content:space-between; margin:4px 0 14px; font-size:12.5px;">
+        <label style="display:flex; align-items:center; gap:7px; cursor:pointer;">
+          <input id="mesh-check" type="checkbox" checked>
+          <span>Also extract TSDF 3D Mesh (<code>mesh.ply</code>)</span>
+        </label>
+        <label style="display:flex; align-items:center; gap:7px; cursor:pointer; color:var(--muted);">
+          <input id="cpu-force-check" type="checkbox">
+          <span>Force strict CPU-only SfM</span>
+        </label>
+      </div>
+
+      <button class="btn primary full" onclick="startUploadJob()">
+        Upload Files &amp; Run 3D Reconstruction
+      </button>
+    </section>
+
+    <section class="card">
+      <h2>Pipeline Status &amp; Preloaded Scenes</h2>
+      <p class="sub">
+        Your reconstructed tree (<strong>90/90 poses &middot; 557,787 Gaussians &middot; 2.45M-triangle mesh</strong>)
+        is preloaded! Open Window 2, 3, or 4 to run behind-the-scenes YOLO object checkboxes &amp; custom 3D cropping.
+      </p>
+
+      <div style="display:grid; grid-template-columns:repeat(3, 1fr); gap:8px; margin-bottom:16px;">
+        <button class="btn" onclick="switchWindow(2)">Open 3D Splat &rarr;</button>
+        <button class="btn" onclick="switchWindow(3)">Open 3D Mesh &rarr;</button>
+        <button class="btn nurec-btn" onclick="switchWindow(4)">Asset Harvester &rarr;</button>
+      </div>
+
+      <div style="font-size:12.5px; display:flex; justify-content:space-between;">
+        <span>Job Stage: <strong id="job-stage" style="color:var(--accent)">idle (tree_drone ready)</strong></span>
+        <span id="job-pct">100%</span>
+      </div>
+      <div class="progress-wrap"><div id="job-bar" class="progress-bar" style="width:100%"></div></div>
+
+      <pre id="job-console" class="console">Ready. Detected preloaded scene 'tree_drone':
+- SfM: 90 / 90 registered cameras (0.550 px reprojection error, 9.8 cm RTK GPS Sim3 RMSE)
+- 3DGS: 557,787 Gaussians (scene.ply)
+- 3D Mesh: 2,445,736 triangles (mesh.ply / mesh.glb)
+- YOLO 3D Scanner: Automatically scans 6 behind-the-scenes 3DGS screenshots when you open Window 2, 3, or 4.</pre>
+
+      <div id="hw-details" style="margin-top:14px; font-size:12px; color:var(--muted); line-height:1.5;"></div>
+    </section>
+  </div>
+</main>
+
+<!-- ===================================================================== -->
+<!-- WINDOW 2: 3D GAUSSIAN SPLAT SHOWCASE                                  -->
+<!-- ===================================================================== -->
+<aside id="win-splat" class="side-panel" hidden>
+  <h3>2. 3D Gaussian Splatting</h3>
+  <p class="desc">Real-time EWA covariance splat renderer. Tick any YOLO class on the right to isolate it live.</p>
+
+  <div class="seg">
+    <button id="btn-splat-full" class="active" onclick="setSplatVariant('full')">Full Scene (Live Filter)</button>
+    <button id="btn-splat-tree" onclick="setSplatVariant('harvested')">Saved Harvest</button>
+  </div>
+
+  <div class="cam-stepper">
+    <button class="btn" onclick="stepView(-1)">&#9664;</button>
+    <span id="splat-view-label">Camera 1 / 90</span>
+    <button class="btn" onclick="stepView(1)">&#9654;</button>
+  </div>
+
+  <div class="field">
+    <label><span>Gaussian Scale Multiplier</span><span id="lbl-splat-scale">1.00&times;</span></label>
+    <input id="rng-splat-scale" type="range" min="0.25" max="2.0" step="0.05" value="1.0"
+           oninput="splatScaleMult=parseFloat(this.value); document.getElementById('lbl-splat-scale').textContent=splatScaleMult.toFixed(2)+'×';">
+  </div>
+
+  <div style="display:flex; gap:8px; margin-bottom:10px;">
+    <button class="btn" style="flex:1" onclick="focusObjectCenter()">Center Camera</button>
+    <button class="btn" style="flex:1" onclick="flipCameraRoll()">Flip Upright</button>
+  </div>
+
+  <dl class="kv">
+    <dt>Loaded Gaussians</dt><dd id="stat-splats">&ndash;</dd>
+    <dt>Registered Cameras</dt><dd id="stat-cams">&ndash;</dd>
+    <dt>Metric Scale</dt><dd id="stat-scale">&ndash;</dd>
+    <dt>Frame Time</dt><dd id="stat-fps-splat">&ndash;</dd>
+  </dl>
+
+  <div class="dl-row">
+    <a id="dl-scene-ply" class="btn" href="#" download>Full <code>.ply</code></a>
+    <button id="dl-tree-splat-ply" class="btn primary" onclick="harvestAndDownload('splat_ply')">Save <code>splat.ply</code></button>
+  </div>
+</aside>
+
+<!-- ===================================================================== -->
+<!-- WINDOW 3: 3D MESH SHOWCASE & MESH HARVESTER                           -->
+<!-- ===================================================================== -->
+<aside id="win-mesh" class="side-panel" hidden>
+  <h3>3. 3D Surface Mesh</h3>
+  <p class="desc">Tick any detected YOLO class on the right and/or adjust the 3D crop below to isolate and harvest that 3D mesh!</p>
+
+  <label style="font-size:12px; color:var(--muted); display:block; margin-bottom:4px;">Mesh Source</label>
+  <div class="seg">
+    <button id="btn-mesh-full" class="active" onclick="setMeshVariant('full')">Full Scene (Live Filter)</button>
+    <button id="btn-mesh-tree" onclick="setMeshVariant('harvested')">Harvested Mesh</button>
+  </div>
+
+  <label style="font-size:12px; color:var(--muted); display:block; margin-bottom:4px;">Surface Shading</label>
+  <div class="seg">
+    <button id="btn-shd-rgb" class="active" onclick="setMeshShading(0)">Vertex RGB</button>
+    <button id="btn-shd-clay" onclick="setMeshShading(1)">Shaded Geometry</button>
+  </div>
+
+  <label style="display:flex; align-items:center; gap:7px; font-size:12.5px; font-weight:600; margin-bottom:8px; cursor:pointer;">
+    <input id="chk-mesh-use-crop" type="checkbox" onchange="toggleSpatialCropBothTabs(this.checked)">
+    <span>Also apply Manual 3D Spatial Crop Box</span>
+  </label>
+
+  <details class="crop-box">
+    <summary>Custom 3D Crop Position &amp; Size (meters)</summary>
+    <div style="margin-top:9px;">
+      <div class="field">
+        <label><span>Center X Offset</span><span id="lbl-m-cx">0.0 m</span></label>
+        <input id="rng-m-cx" type="range" min="-20.0" max="20.0" step="0.2" value="0.0" oninput="syncCropFromMeshTab()">
+      </div>
+      <div class="field">
+        <label><span>Center Y Offset</span><span id="lbl-m-cy">0.0 m</span></label>
+        <input id="rng-m-cy" type="range" min="-20.0" max="20.0" step="0.2" value="0.0" oninput="syncCropFromMeshTab()">
+      </div>
+      <div class="field">
+        <label><span>Center Z Offset (Elevation)</span><span id="lbl-m-cz">0.0 m</span></label>
+        <input id="rng-m-cz" type="range" min="-10.0" max="10.0" step="0.2" value="0.0" oninput="syncCropFromMeshTab()">
+      </div>
+      <div class="field">
+        <label><span>Cylinder Radius</span><span id="lbl-m-rad">4.5 m</span></label>
+        <input id="rng-m-rad" type="range" min="0.5" max="25.0" step="0.1" value="4.5" oninput="syncCropFromMeshTab()">
+      </div>
+      <div class="field">
+        <label><span>Floor / Ceiling Height</span><span id="lbl-m-hbounds">-3.8 to 5.5 m</span></label>
+        <div style="display:flex; gap:6px;">
+          <input id="rng-m-hmin" type="range" min="-10.0" max="3.0" step="0.1" value="-3.8" oninput="syncCropFromMeshTab()">
+          <input id="rng-m-hmax" type="range" min="0.5" max="15.0" step="0.1" value="5.5" oninput="syncCropFromMeshTab()">
+        </div>
+      </div>
+      <button class="btn sm full" onclick="resetCropSliders()">Reset 3D Crop Center</button>
+    </div>
+  </details>
+
+  <div class="cam-stepper">
+    <button class="btn" onclick="stepView(-1)">&#9664;</button>
+    <span id="mesh-view-label">Camera 1 / 90</span>
+    <button class="btn" onclick="stepView(1)">&#9654;</button>
+  </div>
+
+  <dl class="kv">
+    <dt>Loaded Triangles</dt><dd id="stat-tris">&ndash;</dd>
+    <dt>Frame Time</dt><dd id="stat-fps-mesh">&ndash;</dd>
+  </dl>
+
+  <button id="btn-harvest-mesh" class="btn primary full" style="margin-bottom:8px;" onclick="runHarvestExport(true)">
+    Harvest Selected 3D Mesh
+  </button>
+  <div id="mesh-harvest-status" style="font-size:11.5px; color:#bef264; margin-bottom:6px;" hidden></div>
+
+  <div class="dl-row">
+    <button id="dl-tree-glb" class="btn primary" onclick="harvestAndDownload('mesh_glb')">Save <code>mesh.glb</code></button>
+    <button id="dl-tree-ply" class="btn" onclick="harvestAndDownload('mesh_ply')">Save <code>mesh.ply</code></button>
+    <a id="dl-full-glb" class="btn" href="#" download>Full Scene <code>.glb</code></a>
+    <a id="dl-full-ply" class="btn" href="#" download>Full Scene <code>.ply</code></a>
+  </div>
+</aside>
+
+<!-- ===================================================================== -->
+<!-- WINDOW 4: 3DGS & MESH ASSET HARVESTER                                 -->
+<!-- ===================================================================== -->
+<aside id="win-nurec" class="side-panel" hidden>
+  <h3 style="color:#d9f99d;">4. Asset Harvester</h3>
+  <p class="desc">
+    Isolate any object by <strong>checking a YOLO class on the right</strong> and/or customizing the <strong>3D Crop Volume</strong> below, then harvest &amp; export clean 3DGS (<code>.ply</code> + OpenUSD <code>.usda</code>) and 3D Mesh assets.
+  </p>
+
+  <div class="seg">
+    <button id="btn-prev-hide" class="active" onclick="setCropPreviewMode(2)">Isolate (Crop Rest Out)</button>
+    <button id="btn-prev-red" onclick="setCropPreviewMode(1)">Show Cropped in Red</button>
+  </div>
+
+  <label style="display:flex; align-items:center; gap:7px; font-size:12.5px; font-weight:600; margin-bottom:8px; cursor:pointer;">
+    <input id="chk-use-spatial" type="checkbox" onchange="toggleSpatialCropBothTabs(this.checked)">
+    <span>Also apply Manual 3D Spatial Crop Box</span>
+  </label>
+
+  <details class="crop-box">
+    <summary>Custom 3D Crop Position &amp; Size (meters)</summary>
+    <div style="margin-top:9px;">
+      <div class="field">
+        <label><span>Center X Offset</span><span id="lbl-cx">0.0 m</span></label>
+        <input id="rng-cx" type="range" min="-20.0" max="20.0" step="0.2" value="0.0" oninput="updateCropSliders()">
+      </div>
+      <div class="field">
+        <label><span>Center Y Offset</span><span id="lbl-cy">0.0 m</span></label>
+        <input id="rng-cy" type="range" min="-20.0" max="20.0" step="0.2" value="0.0" oninput="updateCropSliders()">
+      </div>
+      <div class="field">
+        <label><span>Center Z Offset (Elevation)</span><span id="lbl-cz">0.0 m</span></label>
+        <input id="rng-cz" type="range" min="-10.0" max="10.0" step="0.2" value="0.0" oninput="updateCropSliders()">
+      </div>
+      <div class="field">
+        <label><span>Cylinder Radius</span><span id="lbl-rad">4.5 m</span></label>
+        <input id="rng-rad" type="range" min="0.5" max="25.0" step="0.1" value="4.5" oninput="updateCropSliders()">
+      </div>
+      <div class="field">
+        <label><span>Floor / Ceiling Height</span><span id="lbl-hbounds">-3.8 to 5.5 m</span></label>
+        <div style="display:flex; gap:6px;">
+          <input id="rng-hmin" type="range" min="-10.0" max="3.0" step="0.1" value="-3.8" oninput="updateCropSliders()">
+          <input id="rng-hmax" type="range" min="0.5" max="15.0" step="0.1" value="5.5" oninput="updateCropSliders()">
+        </div>
+      </div>
+      <div class="field" style="margin-bottom:4px;">
+        <label><span>Floater Min Opacity</span><span id="lbl-opac">0.05</span></label>
+        <input id="rng-opac" type="range" min="0.0" max="0.5" step="0.01" value="0.05" oninput="updateCropSliders()">
+      </div>
+      <button class="btn sm full" onclick="resetCropSliders()">Reset 3D Crop Center</button>
+    </div>
+  </details>
+
+  <div class="field">
+    <label><span>NuRec Harmonizer Mode (CUDA GPU)</span></label>
+    <select id="sel-harm-mode">
+      <option value="temporal" selected>Temporal (--enable-harmonizer-temporal)</option>
+      <option value="stateless">Stateless (--enable-harmonizer)</option>
+      <option value="off">Disabled (Raw 3DGS Insertion)</option>
+    </select>
+  </div>
+
+  <button id="btn-harvest" class="btn nurec-btn full" onclick="runHarvestExport()">
+    Harvest Selected &amp; Export NuRec + Mesh
+  </button>
+
+  <div id="nurec-result" style="margin-top:10px; font-size:12px;">
+    <div class="dl-row">
+      <button id="dl-nurec-ply" class="btn nurec-btn" onclick="harvestAndDownload('nurec_ply')">NuRec <code>.ply</code></button>
+      <button id="dl-nurec-usda" class="btn" onclick="harvestAndDownload('nurec_usda')">Stage <code>.usda</code></button>
+    </div>
+    <div id="nurec-cmd" class="code-box">omni.nurec.render --scene host_world.usd --insert ./asset_nurec.usda --enable-harmonizer-temporal</div>
+  </div>
+</aside>
+
+<script>
+// =========================================================================
+// State
+// =========================================================================
+let currentWindow = 1;
+let currentRun = null;
+let runsMap = {};
+let computeMode = 'notebook_wgpu';
+let splatVariant = 'full';
+let meshVariant = 'full';
+let meshShading = 0;
+let splatScaleMult = 1.0;
+let cropPreviewMode = 2; // 2 = isolate & crop rest out (default!), 1 = tint cropped in red
+let useSpatialCrop = false;
+let meshApplySpatialCrop = false;
+let cropParams = { cxM: 0.0, cyM: 0.0, czM: 0.0, radM: 4.5, hMinM: -3.8, hMaxM: 5.5, minOpac: 0.05 };
+let sceneMeta = {
+  lookAt: [0.28, -0.04, 2.47],
+  up: [-0.20, -0.96, -0.21],
+  axX: [0.98, -0.19, -0.04],
+  axY: [0.08, 0.21, -0.97],
+  mpu: 4.7864
+};
+
+// Semantic YOLO state
+let detectedClasses = [];        // [{id, bit, name, color, num_gaussians, centroid}, ...]
+let selectedClassIds = new Set(); // empty = ALL classes active (0xffffffffu)
+let harvestDirty = true;         // true whenever selection/crop changed since last harvest
+let lastHarvestResult = null;
+let splatRawBuffer = null;       // ArrayBuffer of full.splat so we can re-tag class bits without re-downloading
+let splatLabelsU8 = null;        // Uint8Array(nSplats)
+let meshLabelsU8 = null;         // Uint8Array(nMeshVerts)
+let splatPositionsCopy = null;   // Float32Array(nSplats * 3) for synchronous behind-the-scenes screenshot sorting
+let yoloScanInProgress = false;
+
+const loadingEl = document.getElementById('gl-loading');
+function setLoading(msg) {
+  if (!msg) loadingEl.hidden = true;
+  else { loadingEl.textContent = msg; loadingEl.hidden = false; }
+}
+
+function getActiveClassBitmask() {
+  if (selectedClassIds.size === 0) return 0xffffffff >>> 0;
+  let mask = 0;
+  for (const id of selectedClassIds) mask = (mask | (1 << id)) >>> 0;
+  return mask >>> 0;
+}
+
+function getWorldCropCenter() {
+  const mpu = sceneMeta.mpu || 1.0;
+  const c = sceneMeta.lookAt, x = sceneMeta.axX, y = sceneMeta.axY, z = sceneMeta.up;
+  return [
+    c[0] + (cropParams.cxM * x[0] + cropParams.cyM * y[0] + cropParams.czM * z[0]) / mpu,
+    c[1] + (cropParams.cxM * x[1] + cropParams.cyM * y[1] + cropParams.czM * z[1]) / mpu,
+    c[2] + (cropParams.cxM * x[2] + cropParams.cyM * y[2] + cropParams.czM * z[2]) / mpu,
+  ];
+}
+
+function selectComputeMode(m) {
+  computeMode = m;
+  document.getElementById('mc-notebook').classList.toggle('selected', m === 'notebook_wgpu');
+  document.getElementById('mc-cuda').classList.toggle('selected', m === 'cuda_nurec');
+  document.getElementById('steps-input').value = m === 'cuda_nurec' ? 30000 : 10000;
+  document.getElementById('maxsize-input').value = m === 'cuda_nurec' ? 1600 : 1024;
+}
+
+// Upload handlers
+const fileInput = document.getElementById('file-input');
+const dropzone = document.getElementById('dropzone');
+let stagedFiles = [];
+fileInput.addEventListener('change', () => {
+  stagedFiles = Array.from(fileInput.files);
+  document.getElementById('drop-label').textContent = `${stagedFiles.length} file(s) selected for upload`;
+});
+dropzone.addEventListener('dragover', (e) => { e.preventDefault(); dropzone.classList.add('dragover'); });
+dropzone.addEventListener('dragleave', () => dropzone.classList.remove('dragover'));
+dropzone.addEventListener('drop', (e) => {
+  e.preventDefault(); dropzone.classList.remove('dragover');
+  stagedFiles = Array.from(e.dataTransfer.files);
+  document.getElementById('drop-label').textContent = `${stagedFiles.length} file(s) staged for upload`;
+});
+
+async function startFolderJob() {
+  const folder = document.getElementById('folder-input').value.trim();
+  const runId = document.getElementById('run-name-input').value.trim() || 'drone_run';
+  const mode = document.getElementById('cpu-force-check').checked ? 'cpu_only' : computeMode;
+  const res = await fetch('/api/reconstruct_folder', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      folder_path: folder, run_id: runId, compute_mode: mode,
+      steps: +document.getElementById('steps-input').value,
+      max_size: +document.getElementById('maxsize-input').value,
+      frame_stride: +document.getElementById('stride-input').value,
+      generate_mesh: document.getElementById('mesh-check').checked
+    })
+  });
+  const j = await res.json();
+  if (!j.ok) { alert('Error: ' + j.error); return; }
+  pollJob();
+}
+
+async function startUploadJob() {
+  if (!stagedFiles.length) {
+    alert('Select or drop photos/videos first, or click "Run Folder".');
+    return;
+  }
+  const fd = new FormData();
+  fd.append('run_id', document.getElementById('run-name-input').value.trim() || 'drone_upload');
+  fd.append('compute_mode', document.getElementById('cpu-force-check').checked ? 'cpu_only' : computeMode);
+  fd.append('steps', document.getElementById('steps-input').value);
+  fd.append('max_size', document.getElementById('maxsize-input').value);
+  fd.append('frame_stride', document.getElementById('stride-input').value);
+  fd.append('generate_mesh', String(document.getElementById('mesh-check').checked));
+  for (const f of stagedFiles) fd.append('files', f, f.name);
+  setLoading('Uploading media...');
+  const res = await fetch('/api/upload_and_reconstruct', { method: 'POST', body: fd });
+  setLoading(null);
+  const j = await res.json();
+  if (!j.ok) { alert('Upload failed: ' + j.error); return; }
+  pollJob();
+}
+
+let jobTimer = null;
+async function pollJob() {
+  if (jobTimer) clearTimeout(jobTimer);
+  const res = await fetch('/api/job');
+  const st = await res.json();
+  document.getElementById('job-stage').textContent = st.error ? `error: ${st.error}` : `${st.stage} (${st.run_id || ''})`;
+  document.getElementById('job-pct').textContent = `${st.progress_pct}%`;
+  document.getElementById('job-bar').style.width = `${st.progress_pct}%`;
+  if (st.logs && st.logs.length) {
+    const pre = document.getElementById('job-console');
+    pre.textContent = st.logs.join('\n');
+    pre.scrollTop = pre.scrollHeight;
+  }
+  if (st.active) jobTimer = setTimeout(pollJob, 1500);
+  else if (st.stage === 'done' && st.run_id) await refreshRuns(st.run_id);
+}
+
+// =========================================================================
+// WebGL2 Engine: Splat + Mesh + Real-Time Semantic Bitmask + Custom 3D Crop
+// =========================================================================
+const canvas = document.getElementById('gl');
+const gl = canvas.getContext('webgl2', { antialias: false, premultipliedAlpha: true, alpha: true });
+
+const mat3mul = (a, b) => {
+  const r = new Array(9);
+  for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++)
+    r[i*3+j] = a[i*3]*b[j] + a[i*3+1]*b[3+j] + a[i*3+2]*b[6+j];
+  return r;
+};
+const rotAxis = (ax, ang) => {
+  const [x, y, z] = ax, c = Math.cos(ang), s = Math.sin(ang), t = 1 - c;
+  return [t*x*x+c, t*x*y-s*z, t*x*z+s*y, t*x*y+s*z, t*y*y+c, t*y*z-s*x, t*x*z-s*y, t*y*z+s*x, t*z*z+c];
+};
+const transpose3 = (m) => [m[0], m[3], m[6], m[1], m[4], m[7], m[2], m[5], m[8]];
+const mulVec = (m, v) => [m[0]*v[0]+m[1]*v[1]+m[2]*v[2], m[3]*v[0]+m[4]*v[1]+m[5]*v[2], m[6]*v[0]+m[7]*v[1]+m[8]*v[2]];
+
+const cam = { R: [1,0,0, 0,1,0, 0,0,1], C: [0,0,-4], dist: 3.0, fy: 705, baseH: 576, fxRatio: 1.0 };
+let views = [];
+let viewIndex = 0;
+
+function setView(i) {
+  if (!views.length) return;
+  viewIndex = (i + views.length) % views.length;
+  const v = views[viewIndex];
+  cam.R = v.rotation.flat();
+  cam.C = v.center.slice();
+  const lbl = `Camera ${viewIndex + 1} / ${views.length}`;
+  document.getElementById('splat-view-label').textContent = lbl;
+  document.getElementById('mesh-view-label').textContent = lbl;
+  requestSort();
+}
+function stepView(delta) { setView(viewIndex + delta); }
+
+function focusObjectCenter() {
+  const T = getWorldCropCenter();
+  const f = transpose3(cam.R);
+  cam.C = [T[0] - f[2]*cam.dist, T[1] - f[5]*cam.dist, T[2] - f[8]*cam.dist];
+  requestSort();
+}
+function flipCameraRoll() {
+  cam.R = mat3mul(rotAxis([0, 0, 1], Math.PI), cam.R);
+  requestSort();
+}
+
+const targetPt = () => {
+  const f = transpose3(cam.R);
+  return [cam.C[0] + f[2]*cam.dist, cam.C[1] + f[5]*cam.dist, cam.C[2] + f[8]*cam.dist];
+};
+function orbit(dx, dy) {
+  const T = targetPt();
+  const Rc = mat3mul(rotAxis([1, 0, 0], dy), rotAxis([0, 1, 0], -dx));
+  cam.R = mat3mul(Rc, cam.R);
+  const back = mulVec(transpose3(cam.R), [0, 0, -cam.dist]);
+  cam.C = [T[0] + back[0], T[1] + back[1], T[2] + back[2]];
+}
+function moveLocal(dx, dy, dz) {
+  const d = mulVec(transpose3(cam.R), [dx, dy, dz]);
+  cam.C = [cam.C[0] + d[0], cam.C[1] + d[1], cam.C[2] + d[2]];
+}
+
+// Splat Vertex Shader: `cv.w` stores `(1u << class_id)` for 0-ms GPU semantic isolation!
+const splatVS = `#version 300 es
+precision highp float; precision highp int;
+uniform highp usampler2D u_tex;
+uniform mat3 u_R; uniform vec3 u_t; uniform vec2 u_focal; uniform vec2 u_viewport;
+uniform float u_scale_mult;
+uniform uint u_class_mask;
+uniform int u_filter_viz;   // 0=off, 1=tint excluded in red, 2=hide excluded
+uniform int u_use_spatial;  // 0 or 1
+uniform vec3 u_crop_center; uniform vec3 u_crop_up;
+uniform vec4 u_crop_bounds; // x=rad_units, y=hmin_units, z=hmax_units, w=min_opac
+in vec2 a_pos; in int a_index;
+out vec4 v_color; out vec2 v_pos;
+void main() {
+  uvec4 c = texelFetch(u_tex, ivec2((uint(a_index) & 0x3ffu) << 1, uint(a_index) >> 10), 0);
+  vec3 p = vec3(uintBitsToFloat(c.x), uintBitsToFloat(c.y), uintBitsToFloat(c.z));
+  vec3 pc = u_R * p + u_t;
+  if (pc.z < 0.05) { gl_Position = vec4(0.0, 0.0, 2.0, 1.0); return; }
+
+  uvec4 cv = texelFetch(u_tex, ivec2(((uint(a_index) & 0x3ffu) << 1) | 1u, uint(a_index) >> 10), 0);
+  vec4 col = vec4((c.w) & 0xffu, (c.w >> 8) & 0xffu, (c.w >> 16) & 0xffu, (c.w >> 24) & 0xffu) / 255.0;
+
+  bool excluded = false;
+  if (u_class_mask != 0xffffffffu) {
+    if ((cv.w & u_class_mask) == 0u) excluded = true;
+  }
+  if (!excluded && u_use_spatial == 1) {
+    vec3 rel = p - u_crop_center;
+    float h = dot(rel, u_crop_up);
+    float rad = length(rel - h * u_crop_up);
+    if (rad > u_crop_bounds.x || h < u_crop_bounds.y || h > u_crop_bounds.z || col.a < u_crop_bounds.w)
+      excluded = true;
+  }
+
+  if (excluded && u_filter_viz > 0) {
+    if (u_filter_viz == 2) { gl_Position = vec4(0.0, 0.0, 2.0, 1.0); return; }
+    col = vec4(0.92, 0.18, 0.25, col.a * 0.35);
+  }
+
+  vec2 u1 = unpackHalf2x16(cv.x), u2 = unpackHalf2x16(cv.y), u3 = unpackHalf2x16(cv.z);
+  float sm2 = u_scale_mult * u_scale_mult;
+  mat3 S = sm2 * mat3(u1.x, u1.y, u2.x, u1.y, u2.y, u3.x, u2.x, u3.x, u3.y);
+  float iz = 1.0 / pc.z;
+  mat3 J = mat3(u_focal.x * iz, 0.0, 0.0, 0.0, u_focal.y * iz, 0.0, -u_focal.x * pc.x * iz * iz, -u_focal.y * pc.y * iz * iz, 0.0);
+  mat3 T = J * u_R;
+  mat3 cov = T * S * transpose(T);
+  float a = cov[0][0] + 0.3, b = cov[0][1], d = cov[1][1] + 0.3;
+  float mid = 0.5 * (a + d);
+  float rad2 = length(vec2(0.5 * (a - d), b));
+  float l1 = mid + rad2, l2 = max(mid - rad2, 0.1);
+  vec2 dv = normalize(vec2(b, l1 - a));
+  if (abs(b) < 1e-8) dv = a >= d ? vec2(1.0, 0.0) : vec2(0.0, 1.0);
+  vec2 major = min(sqrt(2.0 * l1), 1024.0) * dv;
+  vec2 minor = min(sqrt(2.0 * l2), 1024.0) * vec2(dv.y, -dv.x);
+  vec2 center = vec2(u_focal.x * pc.x * iz, u_focal.y * pc.y * iz);
+  vec2 px = center + a_pos.x * major + a_pos.y * minor;
+  v_color = col;
+  v_pos = a_pos;
+  gl_Position = vec4(px.x / (0.5 * u_viewport.x), -px.y / (0.5 * u_viewport.y), 0.0, 1.0);
+}`;
+
+const splatFS = `#version 300 es
+precision highp float;
+in vec4 v_color; in vec2 v_pos; out vec4 o;
+void main() {
+  float A = -dot(v_pos, v_pos);
+  if (A < -4.0) discard;
+  float B = exp(A) * v_color.a;
+  if (B < 1.0 / 255.0) discard;
+  o = vec4(B * v_color.rgb, B);
+}`;
+
+// Mesh Shader: also supports 0-ms YOLO class isolation (`a_cls`) & manual 3D spatial crop!
+const meshVS = `#version 300 es
+precision highp float; precision highp int;
+uniform mat3 u_R; uniform vec3 u_t; uniform vec2 u_focal; uniform vec2 u_viewport;
+uniform uint u_class_mask;
+uniform int u_use_spatial;
+uniform vec3 u_crop_center; uniform vec3 u_crop_up; uniform vec3 u_crop_bounds;
+in vec3 a_p; in vec3 a_n; in vec3 a_c; in uint a_cls;
+out vec3 v_c; out vec3 v_n; out vec3 v_view; flat out int v_drop;
+void main() {
+  int drop = 0;
+  if (u_class_mask != 0xffffffffu) {
+    if (((1u << a_cls) & u_class_mask) == 0u) drop = 1;
+  }
+  if (drop == 0 && u_use_spatial == 1) {
+    vec3 rel = a_p - u_crop_center;
+    float h = dot(rel, u_crop_up);
+    float rad = length(rel - h * u_crop_up);
+    if (rad > u_crop_bounds.x || h < u_crop_bounds.y || h > u_crop_bounds.z) drop = 1;
+  }
+  v_drop = drop;
+  vec3 pc = u_R * a_p + u_t;
+  v_c = a_c; v_n = u_R * a_n; v_view = normalize(pc);
+  float z = max(pc.z, 1e-4);
+  vec2 px = vec2(u_focal.x * pc.x / z, u_focal.y * pc.y / z);
+  float near = 0.02, far = 1000.0;
+  float ndcz = (pc.z - near) / (far - near) * 2.0 - 1.0;
+  gl_Position = vec4(px.x / (0.5 * u_viewport.x) * pc.z, -px.y / (0.5 * u_viewport.y) * pc.z, ndcz * pc.z, pc.z);
+}`;
+
+const meshFS = `#version 300 es
+precision highp float; precision highp int;
+uniform int u_shaded;
+in vec3 v_c; in vec3 v_n; in vec3 v_view; flat in int v_drop; out vec4 o;
+void main() {
+  if (v_drop == 1) discard;
+  float l = abs(dot(normalize(v_n), v_view));
+  vec3 base = u_shaded == 1 ? vec3(0.76, 0.80, 0.78) : v_c;
+  float k = u_shaded == 1 ? (0.20 + 0.80 * l) : (0.62 + 0.38 * l);
+  o = vec4(base * k, 1.0);
+}`;
+
+function buildProgram(vs, fs) {
+  const p = gl.createProgram();
+  for (const [t, src] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) {
+    const s = gl.createShader(t);
+    gl.shaderSource(s, src); gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
+    gl.attachShader(p, s);
+  }
+  gl.linkProgram(p);
+  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
+  return p;
+}
+
+const splatProg = buildProgram(splatVS, splatFS);
+const meshProg = buildProgram(meshVS, meshFS);
+
+const splatVao = gl.createVertexArray();
+gl.bindVertexArray(splatVao);
+const quadBuf = gl.createBuffer();
+gl.bindBuffer(gl.ARRAY_BUFFER, quadBuf);
+gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-2,-2, 2,-2, 2,2, -2,2]), gl.STATIC_DRAW);
+const locPos = gl.getAttribLocation(splatProg, 'a_pos');
+gl.enableVertexAttribArray(locPos);
+gl.vertexAttribPointer(locPos, 2, gl.FLOAT, false, 0, 0);
+const indexBuf = gl.createBuffer();
+gl.bindBuffer(gl.ARRAY_BUFFER, indexBuf);
+const locIdx = gl.getAttribLocation(splatProg, 'a_index');
+gl.enableVertexAttribArray(locIdx);
+gl.vertexAttribIPointer(locIdx, 1, gl.INT, false, 0, 0);
+gl.vertexAttribDivisor(locIdx, 1);
+gl.bindVertexArray(null);
+const splatTex = gl.createTexture();
+
+let splatCount = 0, sortedCount = 0;
+let loadedSplatKey = null;
+
+const f32Tmp = new Float32Array(1), u32Tmp = new Uint32Array(f32Tmp.buffer);
+function toHalf(v) {
+  f32Tmp[0] = v; const x = u32Tmp[0];
+  const sign = (x >> 16) & 0x8000; let exp = ((x >> 23) & 0xff) - 112; let mant = x & 0x7fffff;
+  if (exp <= 0) { if (exp < -10) return sign; mant = (mant | 0x800000) >> (1 - exp); return sign | (mant >> 13); }
+  if (exp >= 31) return sign | 0x7c00;
+  return sign | (exp << 10) | (mant >> 13);
+}
+
+// Synchronous counting sort helper (used for behind-the-scenes screenshot rendering!)
+function sortSplatsSync(pos, R, C) {
+  const n = pos.length / 3;
+  const r0 = R[6], r1 = R[7], r2 = R[8];
+  const tz = -(r0*C[0] + r1*C[1] + r2*C[2]);
+  const depth = new Int32Array(n);
+  let lo = 2147483647, hi = -2147483648;
+  for (let i = 0; i < n; i++) {
+    const q = ((r0*pos[3*i] + r1*pos[3*i+1] + r2*pos[3*i+2] + tz) * 4096) | 0;
+    depth[i] = q;
+    if (q < lo) lo = q; if (q > hi) hi = q;
+  }
+  const B = 65536, scale = (B - 1) / Math.max(hi - lo, 1);
+  const counts = new Uint32Array(B), key = new Uint32Array(n);
+  for (let i = 0; i < n; i++) { const k = ((depth[i] - lo) * scale) | 0; key[i] = k; counts[k]++; }
+  const starts = new Uint32Array(B);
+  for (let i = 1; i < B; i++) starts[i] = starts[i-1] + counts[i-1];
+  const order = new Int32Array(n);
+  for (let i = 0; i < n; i++) order[starts[key[i]]++] = i;
+  return order;
+}
+
+const workerSrc = `
+  let pos = null, n = 0;
+  onmessage = (e) => {
+    if (e.data.positions) { pos = e.data.positions; n = pos.length / 3; return; }
+    if (!pos || !n) return;
+    const r = e.data.row, t = e.data.tz;
+    const depth = new Int32Array(n);
+    let lo = 2147483647, hi = -2147483648;
+    for (let i = 0; i < n; i++) {
+      const q = ((r[0]*pos[3*i] + r[1]*pos[3*i+1] + r[2]*pos[3*i+2] + t) * 4096) | 0;
+      depth[i] = q;
+      if (q < lo) lo = q; if (q > hi) hi = q;
+    }
+    const B = 65536, scale = (B - 1) / Math.max(hi - lo, 1);
+    const counts = new Uint32Array(B), key = new Uint32Array(n);
+    for (let i = 0; i < n; i++) { const k = ((depth[i] - lo) * scale) | 0; key[i] = k; counts[k]++; }
+    const starts = new Uint32Array(B);
+    for (let i = 1; i < B; i++) starts[i] = starts[i-1] + counts[i-1];
+    const order = new Int32Array(n);
+    for (let i = 0; i < n; i++) order[starts[key[i]]++] = i;
+    postMessage({ order }, [order.buffer]);
+  };`;
+const sortWorker = new Worker(URL.createObjectURL(new Blob([workerSrc], { type: 'text/javascript' })));
+let sortBusy = false, sortPending = false;
+function requestSort() {
+  if (!splatCount) return;
+  if (sortBusy) { sortPending = true; return; }
+  sortBusy = true;
+  sortWorker.postMessage({
+    row: [cam.R[6], cam.R[7], cam.R[8]],
+    tz: -(cam.R[6]*cam.C[0] + cam.R[7]*cam.C[1] + cam.R[8]*cam.C[2])
+  });
+}
+sortWorker.onmessage = (e) => {
+  gl.bindBuffer(gl.ARRAY_BUFFER, indexBuf);
+  gl.bufferData(gl.ARRAY_BUFFER, e.data.order, gl.DYNAMIC_DRAW);
+  sortedCount = e.data.order.length;
+  sortBusy = false;
+  if (sortPending) { sortPending = false; requestSort(); }
+};
+
+function uploadSplatsBuffer(buf, labelsArr) {
+  const n = Math.floor(buf.byteLength / 32);
+  if (!n) return;
+  const f = new Float32Array(buf), u8 = new Uint8Array(buf);
+  const w = 2048, h = Math.ceil(n / 1024);
+  const data = new Uint32Array(w * h * 4);
+  const fdata = new Float32Array(data.buffer);
+  const positions = new Float32Array(n * 3);
+  const hasLabels = labelsArr && labelsArr.length === n;
+
+  for (let i = 0; i < n; i++) {
+    const x = f[8*i], y = f[8*i+1], z = f[8*i+2];
+    positions[3*i] = x; positions[3*i+1] = y; positions[3*i+2] = z;
+    fdata[8*i] = x; fdata[8*i+1] = y; fdata[8*i+2] = z;
+    data[8*i+3] = u8[32*i+24] | (u8[32*i+25] << 8) | (u8[32*i+26] << 16) | (u8[32*i+27] << 24);
+    const sx = f[8*i+3], sy = f[8*i+4], sz = f[8*i+5];
+    const qw = (u8[32*i+28]-128)/128, qx = (u8[32*i+29]-128)/128, qy = (u8[32*i+30]-128)/128, qz = (u8[32*i+31]-128)/128;
+    const ql = Math.hypot(qw, qx, qy, qz) || 1;
+    const w_ = qw/ql, x_ = qx/ql, y_ = qy/ql, z_ = qz/ql;
+    const R = [
+      1-2*(y_*y_+z_*z_), 2*(x_*y_-w_*z_), 2*(x_*z_+w_*y_),
+      2*(x_*y_+w_*z_), 1-2*(x_*x_+z_*z_), 2*(y_*z_-w_*x_),
+      2*(x_*z_-w_*y_), 2*(y_*z_+w_*x_), 1-2*(x_*x_+y_*y_),
+    ];
+    const M = [R[0]*sx, R[1]*sy, R[2]*sz, R[3]*sx, R[4]*sy, R[5]*sz, R[6]*sx, R[7]*sy, R[8]*sz];
+    data[8*i+4] = toHalf(M[0]*M[0]+M[1]*M[1]+M[2]*M[2]) | (toHalf(M[0]*M[3]+M[1]*M[4]+M[2]*M[5]) << 16);
+    data[8*i+5] = toHalf(M[0]*M[6]+M[1]*M[7]+M[2]*M[8]) | (toHalf(M[3]*M[3]+M[4]*M[4]+M[5]*M[5]) << 16);
+    data[8*i+6] = toHalf(M[3]*M[6]+M[4]*M[7]+M[5]*M[8]) | (toHalf(M[6]*M[6]+M[7]*M[7]+M[8]*M[8]) << 16);
+    const cid = hasLabels ? labelsArr[i] : 0;
+    data[8*i+7] = (1 << cid) >>> 0;
+  }
+  splatPositionsCopy = new Float32Array(positions);
+  gl.bindTexture(gl.TEXTURE_2D, splatTex);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32UI, w, h, 0, gl.RGBA_INTEGER, gl.UNSIGNED_INT, data);
+  splatCount = n;
+  sortWorker.postMessage({ positions }, [positions.buffer]);
+  document.getElementById('stat-splats').textContent = n.toLocaleString('en-US');
+  requestSort();
+}
+
+// Mesh VAO + Semantic class buffer (`a_cls`)
+let meshVao = gl.createVertexArray();
+let meshClsBuf = gl.createBuffer();
+let meshVertCount = 0;
+let meshIndexCount = 0;
+let loadedMeshKey = null;
+
+function parseBinaryMeshPly(buf) {
+  const bytes = new Uint8Array(buf);
+  const headText = new TextDecoder().decode(bytes.subarray(0, 2048));
+  const endIdx = headText.indexOf('end_header\n');
+  const headerEnd = endIdx !== -1 ? endIdx + 11 : headText.indexOf('end_header\r\n') + 12;
+  const lines = headText.slice(0, headerEnd).split(/\r?\n/);
+  let nVerts = 0, nFaces = 0;
+  for (const l of lines) {
+    if (l.startsWith('element vertex ')) nVerts = parseInt(l.split(/\s+/)[2], 10);
+    if (l.startsWith('element face ')) nFaces = parseInt(l.split(/\s+/)[2], 10);
+  }
+  const dv = new DataView(buf);
+  const pos = new Float32Array(nVerts * 3);
+  const col = new Float32Array(nVerts * 3);
+  let o = headerEnd;
+  for (let i = 0; i < nVerts; i++) {
+    pos[3*i]   = dv.getFloat32(o, true);
+    pos[3*i+1] = dv.getFloat32(o + 4, true);
+    pos[3*i+2] = dv.getFloat32(o + 8, true);
+    col[3*i]   = bytes[o + 12] / 255.0;
+    col[3*i+1] = bytes[o + 13] / 255.0;
+    col[3*i+2] = bytes[o + 14] / 255.0;
+    o += 15;
+  }
+  const idx = new Uint32Array(nFaces * 3);
+  for (let i = 0; i < nFaces; i++) {
+    const cnt = bytes[o]; o += 1;
+    idx[3*i]   = dv.getUint32(o, true);
+    idx[3*i+1] = dv.getUint32(o + 4, true);
+    idx[3*i+2] = dv.getUint32(o + 8, true);
+    o += cnt * 4;
+  }
+  const nrm = new Float32Array(nVerts * 3);
+  for (let i = 0; i < idx.length; i += 3) {
+    const a = idx[i]*3, b = idx[i+1]*3, c = idx[i+2]*3;
+    const ux = pos[b]-pos[a], uy = pos[b+1]-pos[a+1], uz = pos[b+2]-pos[a+2];
+    const vx = pos[c]-pos[a], vy = pos[c+1]-pos[a+1], vz = pos[c+2]-pos[a+2];
+    const nx = uy*vz - uz*vy, ny = uz*vx - ux*vz, nz = ux*vy - uy*vx;
+    nrm[a]+=nx; nrm[a+1]+=ny; nrm[a+2]+=nz;
+    nrm[b]+=nx; nrm[b+1]+=ny; nrm[b+2]+=nz;
+    nrm[c]+=nx; nrm[c+1]+=ny; nrm[c+2]+=nz;
+  }
+  return { pos, col, nrm, idx, nVerts };
+}
+
+function uploadMeshData(m, labelsArr) {
+  gl.bindVertexArray(meshVao);
+  for (const [name, arr] of [['a_p', m.pos], ['a_n', m.nrm], ['a_c', m.col]]) {
+    const b = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, b);
+    gl.bufferData(gl.ARRAY_BUFFER, arr, gl.STATIC_DRAW);
+    const loc = gl.getAttribLocation(meshProg, name);
+    gl.enableVertexAttribArray(loc);
+    gl.vertexAttribPointer(loc, 3, gl.FLOAT, false, 0, 0);
+  }
+  meshVertCount = m.nVerts;
+  const clsArr = (labelsArr && labelsArr.length === m.nVerts) ? labelsArr : new Uint8Array(m.nVerts);
+  gl.bindBuffer(gl.ARRAY_BUFFER, meshClsBuf);
+  gl.bufferData(gl.ARRAY_BUFFER, clsArr, gl.DYNAMIC_DRAW);
+  const locCls = gl.getAttribLocation(meshProg, 'a_cls');
+  gl.enableVertexAttribArray(locCls);
+  gl.vertexAttribIPointer(locCls, 1, gl.UNSIGNED_BYTE, 0, 0);
+
+  const ib = gl.createBuffer();
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib);
+  gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, m.idx, gl.STATIC_DRAW);
+  gl.bindVertexArray(null);
+  meshIndexCount = m.idx.length;
+  document.getElementById('stat-tris').textContent = (meshIndexCount / 3).toLocaleString('en-US');
+}
+
+function refreshMeshLabelsOnGpu() {
+  if (!meshVertCount || loadedMeshKey !== `${currentRun}:full`) return;
+  const clsArr = (meshLabelsU8 && meshLabelsU8.length === meshVertCount) ? meshLabelsU8 : new Uint8Array(meshVertCount);
+  gl.bindBuffer(gl.ARRAY_BUFFER, meshClsBuf);
+  gl.bufferData(gl.ARRAY_BUFFER, clsArr, gl.DYNAMIC_DRAW);
+}
+
+// =========================================================================
+// Dataset-Frame YOLO Detection & Checkbox Isolation (No 3DGS screenshots!)
+// =========================================================================
+async function fetchSemanticLabelsForCurrentRun() {
+  if (!currentRun) return false;
+  const res = await fetch(`/api/runs/${currentRun}/semantics.json`);
+  const meta = await res.json();
+  if (!meta.ready) return false;
+
+  detectedClasses = meta.classes || [];
+  const sRes = await fetch(`/api/runs/${currentRun}/splat_labels.u8`);
+  if (sRes.ok) splatLabelsU8 = new Uint8Array(await sRes.arrayBuffer());
+  const mRes = await fetch(`/api/runs/${currentRun}/mesh_labels.u8`);
+  if (mRes.ok) meshLabelsU8 = new Uint8Array(await mRes.arrayBuffer());
+
+  if (splatRawBuffer && loadedSplatKey === `${currentRun}:full`) {
+    uploadSplatsBuffer(splatRawBuffer, splatLabelsU8);
+  }
+  refreshMeshLabelsOnGpu();
+  renderYoloCheckboxes(meta);
+  return true;
+}
+
+async function runDatasetYoloScan() {
+  if (!currentRun || yoloScanInProgress) return;
+  yoloScanInProgress = true;
+  const statusEl = document.getElementById('yolo-status');
+  const btn = document.getElementById('btn-rescan-yolo');
+  btn.disabled = true;
+  try {
+    statusEl.textContent = 'Running YOLO on 10 sampled dataset frames...';
+    const res = await fetch('/api/yolo_detect_dataset', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        run_id: currentRun,
+        num_frames: 10,
+        custom_prompt: document.getElementById('inp-yolo-prompt').value.trim()
+      })
+    });
+    const j = await res.json();
+    if (!j.ok) throw new Error(j.error);
+    selectedClassIds.clear();
+    await fetchSemanticLabelsForCurrentRun();
+    statusEl.textContent = `Detected ${detectedClasses.length} classes from ${j.frames_scanned} dataset frames (${j.elapsed_s}s)`;
+  } catch (err) {
+    statusEl.textContent = 'YOLO error: ' + err.message;
+  } finally {
+    yoloScanInProgress = false;
+    btn.disabled = false;
+  }
+}
+
+function getSelectionSlug() {
+  if (selectedClassIds.size > 0) {
+    const names = detectedClasses
+      .filter(c => selectedClassIds.has(c.id))
+      .map(c => c.name.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, ''))
+      .filter(Boolean);
+    if (names.length > 0) return names.join('_');
+  }
+  return (useSpatialCrop || meshApplySpatialCrop) ? 'cropped' : 'scene';
+}
+
+function updateDynamicButtonNames() {
+  const slug = getSelectionSlug();
+  const glbBtn = document.getElementById('dl-tree-glb');
+  const plyBtn = document.getElementById('dl-tree-ply');
+  const spBtn  = document.getElementById('dl-tree-splat-ply');
+  const nrPly  = document.getElementById('dl-nurec-ply');
+  const nrUsd  = document.getElementById('dl-nurec-usda');
+  if (glbBtn) glbBtn.innerHTML = `Save <code>${slug}_mesh.glb</code>`;
+  if (plyBtn) plyBtn.innerHTML = `Save <code>${slug}_mesh.ply</code>`;
+  if (spBtn)  spBtn.innerHTML  = `Save <code>${slug}_splat.ply</code>`;
+  if (nrPly)  nrPly.innerHTML  = `Save <code>${slug}_nurec.ply</code>`;
+  if (nrUsd)  nrUsd.innerHTML  = `Save <code>${slug}_nurec.usda</code>`;
+}
+
+function toggleSpatialCropBothTabs(checked) {
+  useSpatialCrop = checked;
+  meshApplySpatialCrop = checked;
+  harvestDirty = true;
+  document.getElementById('chk-use-spatial').checked = checked;
+  document.getElementById('chk-mesh-use-crop').checked = checked;
+  updateDynamicButtonNames();
+}
+
+function renderYoloCheckboxes(meta) {
+  const box = document.getElementById('yolo-class-list');
+  box.innerHTML = '';
+  updateDynamicButtonNames();
+  if (!detectedClasses.length) {
+    box.innerHTML = '<div style="font-size:12px; color:var(--muted);">No cached detections yet. Click Rescan above to run YOLO on dataset frames.</div>';
+    document.getElementById('btn-snap-crop').hidden = true;
+    return;
+  }
+  for (const cls of detectedClasses) {
+    const isChecked = selectedClassIds.has(cls.id);
+    const row = document.createElement('label');
+    row.className = 'cls-item' + (isChecked ? ' checked' : '');
+    row.innerHTML = `
+      <span class="cls-left">
+        <input type="checkbox" ${isChecked ? 'checked' : ''} style="accent-color:${cls.color}; cursor:pointer;">
+        <span class="cls-swatch" style="background:${cls.color}"></span>
+        <span>${cls.name}</span>
+      </span>
+      <span class="cls-count">${(cls.num_gaussians / 1000).toFixed(1)}k</span>
+    `;
+    row.querySelector('input').addEventListener('change', (e) => {
+      if (e.target.checked) selectedClassIds.add(cls.id);
+      else selectedClassIds.delete(cls.id);
+      harvestDirty = true;
+      if (selectedClassIds.size > 0) {
+        if (currentWindow === 2 && splatVariant !== 'full') setSplatVariant('full');
+        if (currentWindow === 3 && meshVariant !== 'full') setMeshVariant('full');
+      }
+      renderYoloCheckboxes(meta);
+    });
+    box.appendChild(row);
+  }
+  document.getElementById('btn-snap-crop').hidden = (selectedClassIds.size === 0);
+}
+
+function clearClassSelection() {
+  selectedClassIds.clear();
+  harvestDirty = true;
+  renderYoloCheckboxes({});
+}
+
+function snapCropToSelectedClasses() {
+  if (!selectedClassIds.size) return;
+  const picked = detectedClasses.filter(c => selectedClassIds.has(c.id));
+  if (!picked.length) return;
+  const cx = picked.reduce((s, c) => s + c.centroid[0], 0) / picked.length;
+  const cy = picked.reduce((s, c) => s + c.centroid[1], 0) / picked.length;
+  const cz = picked.reduce((s, c) => s + c.centroid[2], 0) / picked.length;
+  const rel = [cx - sceneMeta.lookAt[0], cy - sceneMeta.lookAt[1], cz - sceneMeta.lookAt[2]];
+  const dot = (a, b) => a[0]*b[0] + a[1]*b[1] + a[2]*b[2];
+  const mpu = sceneMeta.mpu || 1.0;
+  cropParams.cxM = Math.max(-20, Math.min(20, dot(rel, sceneMeta.axX) * mpu));
+  cropParams.cyM = Math.max(-20, Math.min(20, dot(rel, sceneMeta.axY) * mpu));
+  cropParams.czM = Math.max(-10, Math.min(10, dot(rel, sceneMeta.up) * mpu));
+  document.getElementById('rng-cx').value = cropParams.cxM.toFixed(1);
+  document.getElementById('rng-cy').value = cropParams.cyM.toFixed(1);
+  document.getElementById('rng-cz').value = cropParams.czM.toFixed(1);
+  updateCropSliders();
+  const T = [cx, cy, cz];
+  const f = transpose3(cam.R);
+  cam.C = [T[0] - f[2]*cam.dist, T[1] - f[5]*cam.dist, T[2] - f[8]*cam.dist];
+  requestSort();
+}
+
+// =========================================================================
+// Scene Loading & Controls
+// =========================================================================
+async function ensureSplatLoaded(variant) {
+  if (!currentRun) return;
+  const key = `${currentRun}:${variant}`;
+  if (loadedSplatKey === key) return;
+  setLoading(`Loading ${variant} 3D Gaussian Splat...`);
+  const endpoint = variant === 'harvested' ? 'harvested.splat' : 'full.splat';
+  const res = await fetch(`/api/runs/${currentRun}/${endpoint}`);
+  const buf = await res.arrayBuffer();
+  if (variant === 'full') splatRawBuffer = buf;
+  uploadSplatsBuffer(buf, variant === 'full' ? splatLabelsU8 : null);
+  loadedSplatKey = key;
+  setLoading(null);
+}
+
+async function ensureMeshLoaded(variant) {
+  if (!currentRun) return;
+  const key = `${currentRun}:${variant}`;
+  if (loadedMeshKey === key) return;
+  const fname = variant === 'harvested' ? 'harvested_mesh.ply' : 'mesh.ply';
+  setLoading(`Loading 3D Mesh (${fname})...`);
+  const res = await fetch(`/api/runs/${currentRun}/${fname}`);
+  if (!res.ok) { setLoading(`Mesh not found (${fname})`); return; }
+  const buf = await res.arrayBuffer();
+  uploadMeshData(parseBinaryMeshPly(buf), variant === 'full' ? meshLabelsU8 : null);
+  loadedMeshKey = key;
+  setLoading(null);
+}
+
+async function setSplatVariant(v) {
+  splatVariant = v;
+  document.getElementById('btn-splat-full').classList.toggle('active', v === 'full');
+  document.getElementById('btn-splat-tree').classList.toggle('active', v === 'harvested');
+  await ensureSplatLoaded(v);
+}
+
+async function setMeshVariant(v) {
+  meshVariant = v;
+  document.getElementById('btn-mesh-full').classList.toggle('active', v === 'full');
+  document.getElementById('btn-mesh-tree').classList.toggle('active', v === 'harvested');
+  await ensureMeshLoaded(v);
+}
+
+function setMeshShading(s) {
+  meshShading = s;
+  document.getElementById('btn-shd-rgb').classList.toggle('active', s === 0);
+  document.getElementById('btn-shd-clay').classList.toggle('active', s === 1);
+}
+
+function setCropPreviewMode(m) {
+  cropPreviewMode = m;
+  document.getElementById('btn-prev-red').classList.toggle('active', m === 1);
+  document.getElementById('btn-prev-hide').classList.toggle('active', m === 2);
+}
+
+function applyCropLabelsAndSync() {
+  document.getElementById('lbl-cx').textContent = cropParams.cxM.toFixed(1) + ' m';
+  document.getElementById('lbl-cy').textContent = cropParams.cyM.toFixed(1) + ' m';
+  document.getElementById('lbl-cz').textContent = cropParams.czM.toFixed(1) + ' m';
+  document.getElementById('lbl-rad').textContent = cropParams.radM.toFixed(1) + ' m';
+  document.getElementById('lbl-hbounds').textContent = `${cropParams.hMinM.toFixed(1)} to ${cropParams.hMaxM.toFixed(1)} m`;
+  document.getElementById('lbl-opac').textContent = cropParams.minOpac.toFixed(2);
+
+  document.getElementById('lbl-m-cx').textContent = cropParams.cxM.toFixed(1) + ' m';
+  document.getElementById('lbl-m-cy').textContent = cropParams.cyM.toFixed(1) + ' m';
+  document.getElementById('lbl-m-cz').textContent = cropParams.czM.toFixed(1) + ' m';
+  document.getElementById('lbl-m-rad').textContent = cropParams.radM.toFixed(1) + ' m';
+  document.getElementById('lbl-m-hbounds').textContent = `${cropParams.hMinM.toFixed(1)} to ${cropParams.hMaxM.toFixed(1)} m`;
+}
+
+function updateCropSliders() {
+  cropParams.cxM   = parseFloat(document.getElementById('rng-cx').value);
+  cropParams.cyM   = parseFloat(document.getElementById('rng-cy').value);
+  cropParams.czM   = parseFloat(document.getElementById('rng-cz').value);
+  cropParams.radM  = parseFloat(document.getElementById('rng-rad').value);
+  cropParams.hMinM = parseFloat(document.getElementById('rng-hmin').value);
+  cropParams.hMaxM = parseFloat(document.getElementById('rng-hmax').value);
+  cropParams.minOpac = parseFloat(document.getElementById('rng-opac').value);
+  document.getElementById('rng-m-cx').value = cropParams.cxM;
+  document.getElementById('rng-m-cy').value = cropParams.cyM;
+  document.getElementById('rng-m-cz').value = cropParams.czM;
+  document.getElementById('rng-m-rad').value = cropParams.radM;
+  document.getElementById('rng-m-hmin').value = cropParams.hMinM;
+  document.getElementById('rng-m-hmax').value = cropParams.hMaxM;
+  harvestDirty = true;
+  applyCropLabelsAndSync();
+}
+
+function syncCropFromMeshTab() {
+  cropParams.cxM   = parseFloat(document.getElementById('rng-m-cx').value);
+  cropParams.cyM   = parseFloat(document.getElementById('rng-m-cy').value);
+  cropParams.czM   = parseFloat(document.getElementById('rng-m-cz').value);
+  cropParams.radM  = parseFloat(document.getElementById('rng-m-rad').value);
+  cropParams.hMinM = parseFloat(document.getElementById('rng-m-hmin').value);
+  cropParams.hMaxM = parseFloat(document.getElementById('rng-m-hmax').value);
+  document.getElementById('rng-cx').value = cropParams.cxM;
+  document.getElementById('rng-cy').value = cropParams.cyM;
+  document.getElementById('rng-cz').value = cropParams.czM;
+  document.getElementById('rng-rad').value = cropParams.radM;
+  document.getElementById('rng-hmin').value = cropParams.hMinM;
+  document.getElementById('rng-hmax').value = cropParams.hMaxM;
+  harvestDirty = true;
+  applyCropLabelsAndSync();
+}
+
+function resetCropSliders() {
+  document.getElementById('rng-cx').value = 0;
+  document.getElementById('rng-cy').value = 0;
+  document.getElementById('rng-cz').value = 0;
+  updateCropSliders();
+}
+
+async function runHarvestExport(fromMeshTab = false) {
+  if (!currentRun) return null;
+  const btn4 = document.getElementById('btn-harvest');
+  const btn3 = document.getElementById('btn-harvest-mesh');
+  const mStat = document.getElementById('mesh-harvest-status');
+  const slug = getSelectionSlug();
+  btn4.disabled = true; btn4.textContent = 'Harvesting NuRec 3DGS & 3D Mesh...';
+  btn3.disabled = true; btn3.textContent = 'Harvesting Selected 3D Mesh...';
+  try {
+    const res = await fetch('/api/harvest', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        run_id: currentRun,
+        asset_slug: slug,
+        selected_class_ids: Array.from(selectedClassIds),
+        use_spatial_crop: (useSpatialCrop || meshApplySpatialCrop),
+        center_offset_m: [cropParams.cxM, cropParams.cyM, cropParams.czM],
+        radius_m: cropParams.radM,
+        h_min_m: cropParams.hMinM,
+        h_max_m: cropParams.hMaxM,
+        min_opacity: cropParams.minOpac,
+        harmonizer_mode: document.getElementById('sel-harm-mode').value
+      })
+    });
+    const j = await res.json();
+    if (!j.ok) throw new Error(j.error);
+    harvestDirty = false;
+    lastHarvestResult = j;
+    loadedSplatKey = (loadedSplatKey === `${currentRun}:harvested`) ? null : loadedSplatKey;
+    loadedMeshKey  = (loadedMeshKey === `${currentRun}:harvested`) ? null : loadedMeshKey;
+
+    document.getElementById('nurec-cmd').textContent =
+      `Exported ${j.kept_gaussians.toLocaleString()} Gaussians (${j.nurec_ply_name}) & ${(j.kept_mesh_triangles||0).toLocaleString()} mesh tris (${j.mesh_glb_name})!\n$ ${j.config.nurec_harmonizer.sample_command}`;
+    mStat.hidden = false;
+    mStat.textContent = `Harvested ${(j.kept_mesh_triangles||0).toLocaleString()} triangles → ${j.mesh_glb_name} / ${j.mesh_ply_name}`;
+
+    // If user clicked Harvest directly inside Tab 3 while viewing 'harvested', reload it live!
+    if (fromMeshTab && meshVariant === 'harvested') {
+      await ensureMeshLoaded('harvested');
+    }
+    return j;
+  } catch (err) {
+    alert('Harvest failed: ' + err.message);
+    return null;
+  } finally {
+    btn4.disabled = false; btn4.textContent = 'Harvest Selected & Export NuRec + Mesh';
+    btn3.disabled = false; btn3.textContent = 'Harvest Selected 3D Mesh';
+  }
+}
+
+async function harvestAndDownload(kind) {
+  if (!currentRun) return;
+  let j = lastHarvestResult;
+  if (harvestDirty || !j) {
+    j = await runHarvestExport(currentWindow === 3);
+    if (!j) return;
+  }
+  const slug = j.slug || getSelectionSlug();
+  const base = `/api/runs/${currentRun}`;
+  let url = '';
+  let dlName = '';
+  if (kind === 'mesh_glb') {
+    dlName = `${slug}_mesh.glb`;
+    url = `${base}/harvested_mesh.glb?download=1&filename=${encodeURIComponent(dlName)}`;
+  } else if (kind === 'mesh_ply') {
+    dlName = `${slug}_mesh.ply`;
+    url = `${base}/harvested_mesh.ply?download=1&filename=${encodeURIComponent(dlName)}`;
+  } else if (kind === 'splat_ply') {
+    dlName = `${slug}_splat.ply`;
+    url = `${base}/harvested_scene.ply?download=1&filename=${encodeURIComponent(dlName)}`;
+  } else if (kind === 'nurec_ply') {
+    dlName = `${slug}_nurec_3dgs.ply`;
+    url = `${base}/asset_harvested_3dgs.ply?download=1&filename=${encodeURIComponent(dlName)}`;
+  } else if (kind === 'nurec_usda') {
+    dlName = `${slug}_nurec.usda`;
+    url = `${base}/asset_nurec.usda?download=1&filename=${encodeURIComponent(dlName)}`;
+  }
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = dlName;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+}
+
+async function switchWindow(w) {
+  currentWindow = w;
+  for (let i = 1; i <= 4; i++) document.getElementById(`tab-${i}`).classList.toggle('active', i === w);
+  document.getElementById('win-upload').hidden = (w !== 1);
+  document.getElementById('win-splat').hidden  = (w !== 2);
+  document.getElementById('win-mesh').hidden   = (w !== 3);
+  document.getElementById('win-nurec').hidden  = (w !== 4);
+  document.getElementById('yolo-dock').hidden  = (w === 1);
+  document.getElementById('gl-hint').hidden    = (w === 1);
+
+  if (w === 2) await ensureSplatLoaded(splatVariant);
+  if (w === 3) await ensureMeshLoaded(meshVariant);
+  if (w === 4) await ensureSplatLoaded('full');
+
+  // Automatically trigger dataset-frame YOLO scan once if a brand-new scene hasn't been scanned yet
+  if (w !== 1 && detectedClasses.length === 0 && !yoloScanInProgress) {
+    runDatasetYoloScan();
+  }
+}
+
+// Input listeners
+const keys = new Set();
+let drag = null;
+canvas.addEventListener('pointerdown', (e) => {
+  canvas.setPointerCapture(e.pointerId);
+  drag = { x: e.clientX, y: e.clientY, pan: e.button === 2 || e.shiftKey };
+});
+canvas.addEventListener('pointermove', (e) => {
+  if (!drag) return;
+  const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+  drag.x = e.clientX; drag.y = e.clientY;
+  if (drag.pan) {
+    const s = cam.dist / (cam.fy * canvas.clientHeight / cam.baseH);
+    moveLocal(-dx * s, -dy * s, 0);
+  } else {
+    orbit(dx * 0.005, dy * 0.005);
+  }
+  requestSort();
+});
+canvas.addEventListener('pointerup', () => { drag = null; });
+canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+canvas.addEventListener('wheel', (e) => {
+  e.preventDefault();
+  const step = cam.dist * (e.deltaY > 0 ? 0.1 : -0.1);
+  moveLocal(0, 0, -step);
+  cam.dist = Math.max(0.05, cam.dist + step);
+  requestSort();
+}, { passive: false });
+
+addEventListener('keydown', (e) => {
+  if (currentWindow === 1 || e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
+  if (e.key === 'ArrowRight') stepView(1);
+  else if (e.key === 'ArrowLeft') stepView(-1);
+  else keys.add(e.key.toLowerCase());
+});
+addEventListener('keyup', (e) => keys.delete(e.key.toLowerCase()));
+
+// Main Render Loop
+let lastT = performance.now(), fpsAcc = 0, fpsN = 0;
+function renderLoop(now) {
+  const dt = Math.min((now - lastT) / 1000, 0.1); lastT = now;
+  if (currentWindow !== 1) {
+    fpsAcc += dt; fpsN++;
+    if (fpsAcc > 0.5) {
+      const ms = (1000 * fpsAcc / fpsN).toFixed(1) + ' ms';
+      document.getElementById('stat-fps-splat').textContent = ms;
+      document.getElementById('stat-fps-mesh').textContent = ms;
+      fpsAcc = 0; fpsN = 0;
+    }
+    const sp = cam.dist * 0.65 * dt;
+    const kmap = { w:[0,0,1], s:[0,0,-1], a:[-1,0,0], d:[1,0,0], q:[0,1,0], e:[0,-1,0] };
+    let moved = false;
+    for (const [k, v] of Object.entries(kmap)) {
+      if (keys.has(k)) { moveLocal(v[0]*sp, v[1]*sp, v[2]*sp); moved = true; }
+    }
+    if (moved) requestSort();
+
+    const dpr = Math.min(devicePixelRatio || 1, 2);
+    const cw = Math.round(canvas.clientWidth * dpr), ch = Math.round(canvas.clientHeight * dpr);
+    if (canvas.width !== cw || canvas.height !== ch) { canvas.width = cw; canvas.height = ch; }
+
+    gl.viewport(0, 0, canvas.width, canvas.height);
+    gl.clearColor(0, 0, 0, 0);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+
+    const f = cam.fy * canvas.height / cam.baseH;
+    const t = mulVec(cam.R, cam.C).map(v => -v);
+    const Rgl = transpose3(cam.R);
+    const clsMask = getActiveClassBitmask();
+    const cropWorld = getWorldCropCenter();
+    const mpu = sceneMeta.mpu || 1.0;
+
+    if ((currentWindow === 2 || currentWindow === 4) && sortedCount) {
+      gl.useProgram(splatProg);
+      gl.disable(gl.DEPTH_TEST);
+      gl.enable(gl.BLEND);
+      gl.blendFuncSeparate(gl.ONE_MINUS_DST_ALPHA, gl.ONE, gl.ONE_MINUS_DST_ALPHA, gl.ONE);
+      gl.uniformMatrix3fv(gl.getUniformLocation(splatProg, 'u_R'), false, Rgl);
+      gl.uniform3fv(gl.getUniformLocation(splatProg, 'u_t'), t);
+      gl.uniform2f(gl.getUniformLocation(splatProg, 'u_focal'), f * cam.fxRatio, f);
+      gl.uniform2f(gl.getUniformLocation(splatProg, 'u_viewport'), canvas.width, canvas.height);
+      gl.uniform1f(gl.getUniformLocation(splatProg, 'u_scale_mult'), splatScaleMult);
+
+      const isFullLive = (currentWindow === 4) || (splatVariant === 'full');
+      const activeMask = isFullLive ? clsMask : (0xffffffff >>> 0);
+      const spatialOn = (currentWindow === 4 && useSpatialCrop) ? 1 : 0;
+      const hasAnyFilter = (selectedClassIds.size > 0) || (currentWindow === 4 && useSpatialCrop);
+      const vizMode = !hasAnyFilter ? 0 : (currentWindow === 4 ? cropPreviewMode : 2);
+
+      gl.uniform1ui(gl.getUniformLocation(splatProg, 'u_class_mask'), activeMask);
+      gl.uniform1i(gl.getUniformLocation(splatProg, 'u_filter_viz'), vizMode);
+      gl.uniform1i(gl.getUniformLocation(splatProg, 'u_use_spatial'), spatialOn);
+      gl.uniform3fv(gl.getUniformLocation(splatProg, 'u_crop_center'), cropWorld);
+      gl.uniform3fv(gl.getUniformLocation(splatProg, 'u_crop_up'), sceneMeta.up);
+      gl.uniform4f(
+        gl.getUniformLocation(splatProg, 'u_crop_bounds'),
+        cropParams.radM / mpu, cropParams.hMinM / mpu, cropParams.hMaxM / mpu, cropParams.minOpac
+      );
+
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, splatTex);
+      gl.uniform1i(gl.getUniformLocation(splatProg, 'u_tex'), 0);
+      gl.bindVertexArray(splatVao);
+      gl.drawArraysInstanced(gl.TRIANGLE_FAN, 0, 4, sortedCount);
+    } else if (currentWindow === 3 && meshIndexCount) {
+      gl.useProgram(meshProg);
+      gl.disable(gl.BLEND);
+      gl.enable(gl.DEPTH_TEST);
+      gl.uniformMatrix3fv(gl.getUniformLocation(meshProg, 'u_R'), false, Rgl);
+      gl.uniform3fv(gl.getUniformLocation(meshProg, 'u_t'), t);
+      gl.uniform2f(gl.getUniformLocation(meshProg, 'u_focal'), f * cam.fxRatio, f);
+      gl.uniform2f(gl.getUniformLocation(meshProg, 'u_viewport'), canvas.width, canvas.height);
+      gl.uniform1i(gl.getUniformLocation(meshProg, 'u_shaded'), meshShading);
+
+      const isFullMesh = (meshVariant === 'full');
+      gl.uniform1ui(gl.getUniformLocation(meshProg, 'u_class_mask'), isFullMesh ? clsMask : (0xffffffff >>> 0));
+      gl.uniform1i(gl.getUniformLocation(meshProg, 'u_use_spatial'), (isFullMesh && meshApplySpatialCrop) ? 1 : 0);
+      gl.uniform3fv(gl.getUniformLocation(meshProg, 'u_crop_center'), cropWorld);
+      gl.uniform3fv(gl.getUniformLocation(meshProg, 'u_crop_up'), sceneMeta.up);
+      gl.uniform3f(
+        gl.getUniformLocation(meshProg, 'u_crop_bounds'),
+        cropParams.radM / mpu, cropParams.hMinM / mpu, cropParams.hMaxM / mpu
+      );
+
+      gl.bindVertexArray(meshVao);
+      gl.drawElements(gl.TRIANGLES, meshIndexCount, gl.UNSIGNED_INT, 0);
+    }
+    gl.bindVertexArray(null);
+  }
+  requestAnimationFrame(renderLoop);
+}
+
+async function loadSceneRun(runId) {
+  currentRun = runId;
+  loadedSplatKey = null;
+  loadedMeshKey = null;
+  splatRawBuffer = null;
+  splatLabelsU8 = null;
+  meshLabelsU8 = null;
+  detectedClasses = [];
+  selectedClassIds.clear();
+
+  const camsRes = await fetch(`/api/runs/${runId}/cameras.json`);
+  const j = await camsRes.json();
+  views = j.views || [];
+  cam.fy = j.fy || 705;
+  cam.baseH = j.height || 576;
+  cam.fxRatio = (j.fx || cam.fy) / cam.fy;
+  sceneMeta.lookAt = j.look_at || [0, 0, 0];
+  sceneMeta.up = j.up || [0, -1, 0];
+  sceneMeta.axX = j.axis_x || [1, 0, 0];
+  sceneMeta.axY = j.axis_y || [0, 0, 1];
+  sceneMeta.mpu = j.meters_per_unit || 1.0;
+
+  if (views.length) {
+    const c = sceneMeta.lookAt;
+    const dists = views.map(v => Math.hypot(v.center[0]-c[0], v.center[1]-c[1], v.center[2]-c[2])).sort((a,b)=>a-b);
+    cam.dist = dists[dists.length >> 1] || 3.0;
+    setView(Math.floor(views.length * 0.15));
+  }
+  document.getElementById('stat-cams').textContent = views.length;
+  document.getElementById('stat-scale').textContent = `${sceneMeta.mpu.toFixed(2)} m/unit`;
+
+  const base = `/api/runs/${runId}`;
+  document.getElementById('dl-scene-ply').href = `${base}/scene.ply?download=1&filename=${encodeURIComponent(runId + '_full_splat.ply')}`;
+  document.getElementById('dl-full-glb').href  = `${base}/mesh.glb?download=1&filename=${encodeURIComponent(runId + '_full_mesh.glb')}`;
+  document.getElementById('dl-full-ply').href  = `${base}/mesh.ply?download=1&filename=${encodeURIComponent(runId + '_full_mesh.ply')}`;
+  harvestDirty = true;
+  lastHarvestResult = null;
+  updateDynamicButtonNames();
+
+  const hadCachedSem = await fetchSemanticLabelsForCurrentRun();
+  if (hadCachedSem) {
+    document.getElementById('yolo-status').textContent = `Loaded ${detectedClasses.length} cached YOLO classes`;
+  } else {
+    renderYoloCheckboxes({});
+    document.getElementById('yolo-status').textContent = 'Ready to scan 3DGS views';
+  }
+
+  if (currentWindow === 2) await ensureSplatLoaded(splatVariant);
+  if (currentWindow === 3) await ensureMeshLoaded(meshVariant);
+  if (currentWindow === 4) await ensureSplatLoaded('full');
+}
+
+async function refreshRuns(preferId) {
+  const res = await fetch('/api/runs');
+  const j = await res.json();
+  const sel = document.getElementById('run-select');
+  sel.innerHTML = '';
+  runsMap = {};
+  for (const r of j.runs) {
+    runsMap[r.id] = r;
+    const opt = document.createElement('option');
+    opt.value = r.id;
+    opt.textContent = `${r.id} (${(r.num_gaussians/1000).toFixed(0)}k splats)`;
+    sel.appendChild(opt);
+  }
+  const pick = (preferId && runsMap[preferId]) ? preferId : (runsMap['tree_drone'] ? 'tree_drone' : (j.runs[0] && j.runs[0].id));
+  if (pick) {
+    sel.value = pick;
+    await loadSceneRun(pick);
+  }
+}
+document.getElementById('run-select').addEventListener('change', (e) => loadSceneRun(e.target.value));
+
+(async () => {
+  const hwRes = await fetch('/api/hardware');
+  const hw = await hwRes.json();
+  const pill = document.getElementById('hw-pill');
+  if (hw.has_cuda) {
+    pill.className = 'hw-badge cuda';
+    pill.textContent = `CUDA Ready · ${hw.primary_gpu}`;
+    selectComputeMode('cuda_nurec');
+  } else {
+    pill.className = 'hw-badge notebook';
+    pill.textContent = `Notebook Mode · ${hw.primary_gpu} (No CUDA)`;
+    selectComputeMode('notebook_wgpu');
+  }
+  document.getElementById('hw-details').innerHTML =
+    `<strong>Detected Hardware:</strong> ${hw.primary_gpu} &middot; ${hw.cpu_threads} CPU threads &middot; ` +
+    `CUDA: ${hw.has_cuda ? 'Yes' : 'Not detected (wgpu/CPU active; NuRec Harmonizer bundles exported for external CUDA/Omniverse)'}`;
+
+  await refreshRuns('tree_drone');
+  requestAnimationFrame(renderLoop);
+})();
+</script>
+</body>
+</html>

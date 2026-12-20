@@ -1,0 +1,64 @@
+[package]
+name = "visloc-vision"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Feature, matching, PnP, RANSAC, and pose-refinement building blocks for visloc-rs."
+readme.workspace = true
+documentation = "https://docs.rs/visloc-vision"
+homepage.workspace = true
+repository.workspace = true
+keywords.workspace = true
+categories.workspace = true
+
+[package.metadata.docs.rs]
+all-features = true
+
+[features]
+default = []
+# Phase-27: in-Rust SuperPoint ONNX inference. Off by default; pulls in
+# the `ort` crate (~50 MB of ONNX Runtime native libraries via the
+# `download-binaries` sub-feature) plus `ndarray`. The empirical signal
+# for the EuRoC bench is identical between this path and the Phase-26 #1
+# Python pre-export path (`scripts/export_superpoint_lightglue.py
+# --mono-dir` consumed via `SuperPointOfflineExtractor`); enable this
+# feature only when a single-binary deployment matters more than the
+# build-time cost. See docs/superpoint_onnx_runtime_plan.md for the
+# validation gate and crates/vision/src/features/superpoint_onnx.rs for
+# the implementation.
+onnx-inference = ["dep:ort", "dep:ndarray", "dep:rayon", "dep:visloc-dpvo-cuda-runtime"]
+# Scores a fixed-budget PnP RANSAC's hypotheses on rayon (same result as the
+# serial loop: samples are still drawn in order from the seeded RNG and the
+# best hypothesis is still picked in iteration order). Enabled by
+# `visloc-slam`, which already depends on rayon.
+parallel = ["dep:rayon"]
+# Adds the CUDA execution provider: pulls the CUDA-enabled ONNX Runtime
+# binaries so `OnnxBackend::CudaThenCpu` runs SuperPoint on the GPU. Requires a
+# CUDA 12 runtime + cuDNN 9 at run time (add cuDNN to `LD_LIBRARY_PATH` if it is
+# not on the system path); falls back to CPU when the GPU provider cannot load.
+onnx-cuda = ["onnx-inference", "ort/cuda"]
+# Adds the GPU descriptor matcher: a runtime-loaded CUDA top-2 nearest-neighbour
+# kernel (`native/descriptor_gemm`) behind `GpuDescriptorMatcher`. The DLL is
+# loaded from an explicit path at run time, so this only enables the wrapper; a
+# missing library transparently falls back to the exact CPU matcher.
+gpu-matcher = ["dep:visloc-dpvo-cuda-runtime"]
+
+[dependencies]
+nalgebra = { workspace = true }
+wide = { workspace = true }
+rand = { workspace = true }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+visloc-core = { path = "../core", version = "0.5.0" }
+ort = { version = "2.0.0-rc.10", optional = true, default-features = false, features = ["load-dynamic", "api-22", "ndarray", "std", "tls-rustls"] }
+ndarray = { version = "0.17", optional = true }
+# M4-perf (`docs/dpvo_droid_port_plan.md`): edge-level parallelism for
+# `dpvo::correlation::corr_cpu`'s hot loop. Not a new crate in the dependency
+# tree — `rayon` is already a hard (non-optional) dependency of
+# `pipelines/slam` and a dev-dependency of this workspace's root crate; this
+# only exposes the already-resolved workspace version to `visloc-vision`,
+# gated the same way `ort`/`ndarray` are (only pulled in under
+# `onnx-inference`, since that is the only feature that compiles `dpvo/`).
+rayon = { workspace = true, optional = true }
+visloc-dpvo-cuda-runtime = { path = "../dpvo-cuda-runtime", version = "0.5.0", optional = true }

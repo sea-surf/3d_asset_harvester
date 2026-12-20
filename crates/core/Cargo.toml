@@ -1,0 +1,19 @@
+[package]
+name = "visloc-core"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Core geometry, camera, pose, frame, landmark, and visual-map types for visloc-rs."
+readme.workspace = true
+documentation = "https://docs.rs/visloc-core"
+homepage.workspace = true
+repository.workspace = true
+keywords.workspace = true
+categories.workspace = true
+
+[package.metadata.docs.rs]
+all-features = true
+
+[dependencies]
+nalgebra = { workspace = true }

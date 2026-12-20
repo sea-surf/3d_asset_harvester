@@ -1,0 +1,94 @@
+[package]
+name = "visloc-basalt"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Faithful Basalt VI-SLAM contracts and calibration foundations for visloc-rs."
+readme = "PROVENANCE.md"
+documentation = "https://docs.rs/visloc-basalt"
+homepage.workspace = true
+repository.workspace = true
+keywords.workspace = true
+categories.workspace = true
+
+[package.metadata.docs.rs]
+all-features = true
+
+# This crate intentionally retains a large set of upstream-parity reference
+# implementations (the `upstream_f32_*`/`eigen_*`/`sophus_*`/`lm_token_*`
+# families, and similar oracle/diagnostic helpers) that are not called from
+# the production estimator path but exist to be re-enabled or exercised
+# manually while auditing bit-for-bit parity against the pinned C++
+# reference. Deleting them would be a real behavior change to what this
+# faithful port carries, so `dead_code` stays allowed package-wide rather
+# than pruning items one at a time.
+#
+# The clippy lints below are style-only and suppressed package-wide rather
+# than hand-editing the numeric/algorithmic code they flag (see the CI
+# `clippy` gate): this crate is a faithful, bit-parity-audited port, so
+# behavior-preserving-by-inspection is not enough here — any rewrite (even a
+# clippy-suggested "equivalent" one, e.g. `map_or` -> `is_none_or`, or
+# truncating an `excessive_precision` float literal) is exactly the kind of
+# change that could perturb the pinned parity numerics this crate exists to
+# reproduce. None of these lints affect correctness; they are all
+# style/idiom suggestions. A `[lints]` table (rather than inner `#![allow]`
+# attributes in lib.rs) is used so it also covers this package's
+# `examples/`/`tests/` binaries, which are separate crate roots.
+[lints.rust]
+dead_code = "allow"
+
+[lints.clippy]
+needless_range_loop = "allow"
+excessive_precision = "allow"
+too_many_arguments = "allow"
+needless_borrows_for_generic_args = "allow"
+clone_on_copy = "allow"
+field_reassign_with_default = "allow"
+type_complexity = "allow"
+result_large_err = "allow"
+needless_borrow = "allow"
+manual_contains = "allow"
+if_same_then_else = "allow"
+cloned_ref_to_slice_refs = "allow"
+unnecessary_lazy_evaluations = "allow"
+let_and_return = "allow"
+derivable_impls = "allow"
+redundant_closure = "allow"
+question_mark = "allow"
+needless_lifetimes = "allow"
+unused_enumerate_index = "allow"
+unnecessary_map_or = "allow"
+neg_cmp_op_on_partial_ord = "allow"
+needless_question_mark = "allow"
+needless_option_as_deref = "allow"
+filter_map_bool_then = "allow"
+assertions_on_constants = "allow"
+items_after_test_module = "allow"
+
+[features]
+default = []
+# Keep timing out of canonical release builds unless explicitly requested.
+basalt-timing-breakdown = []
+# Capacity-only reuse of the clean LM landmark QR scratch buffers.  Disabled
+# by default so canonical builds retain the historical allocation path.
+basalt-lm-workspace-reuse = []
+# Best-effort OS thread priority hints for the online real-time VI-SLAM demo
+# (see `src/rt_priority.rs`): above-normal for the frontend/decode/estimator
+# threads, below-normal for the mapper thread, via the small `thread-priority`
+# crate. Purely a scheduler hint -- every call ignores its `Result`, so a
+# platform/permission failure (e.g. an unprivileged Linux process trying to
+# raise priority) silently no-ops rather than changing behavior; it must not
+# and does not touch VIO arithmetic. Disabled by default so canonical builds
+# stay free of the extra dependency until this is adopted for real runs.
+basalt-rt-priority = ["dep:thread-priority"]
+[dependencies]
+base64 = "0.23"
+image = { version = "=0.25.5", default-features = false, features = ["png"] }
+nalgebra = { workspace = true }
+rayon = { workspace = true }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["float_roundtrip"] }
+thiserror = { workspace = true }
+thread-priority = { version = "3.1.1", optional = true }
+visloc-core = { path = "../../crates/core", version = "0.5.0" }

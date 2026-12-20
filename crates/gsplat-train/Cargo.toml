@@ -1,0 +1,110 @@
+[package]
+name = "visloc-gsplat-train"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "3D Gaussian Splatting training and evaluation for visloc-rs (datasets, metrics, trainer)."
+readme.workspace = true
+documentation = "https://docs.rs/visloc-gsplat-train"
+homepage.workspace = true
+repository.workspace = true
+keywords = ["gaussian-splatting", "3dgs", "training", "colmap", "wgpu"]
+categories = ["computer-vision", "graphics", "science::robotics"]
+
+[package.metadata.docs.rs]
+all-features = true
+
+[features]
+default = []
+# GPU rendering / training (wgpu). Same toolchain boundary as
+# `visloc-gsplat-render/gpu`: needs Rust >= 1.85, so it is opt-in.
+gpu = ["mesh", "visloc-gsplat-render/gpu", "dep:rayon", "dep:wgpu", "dep:bytemuck", "dep:visloc-sift-gpu", "visloc-sift-gpu?/gpu", "dep:visloc-ba-gpu", "visloc-ba-gpu?/gpu"]
+# The host L1 / SSIM losses (`loss::SsimHost`, `loss::l1_grad_host`) without
+# wgpu, for the CPU trainer (`visloc-gsplat-cpu`).
+host-loss = ["dep:rayon"]
+# TSDF mesh extraction from rendered depth (`mesh::fuse_views`), without a
+# renderer of its own (the wgpu one is `gpu`).
+mesh = ["visloc-gsplat-core/mesh", "dep:rayon"]
+# `gsplat_studio`: open, edit and save a splat in a browser (with SPZ / SOG),
+# or train one from photos first (`euroc`: the photo SfM).
+studio = ["gpu", "euroc", "visloc-gsplat-core/compressed-formats", "dep:serde_json"]
+# Raw EuRoC -> dataset via visloc-rs SIFT + incremental SfM (no COLMAP/Python).
+euroc = ["dep:rayon", "dep:visloc-slam", "dep:visloc-vision"]
+
+[dependencies]
+bytemuck = { workspace = true, optional = true }
+image = { version = "=0.25.5", default-features = false, features = ["png", "jpeg"] }
+nalgebra = { workspace = true }
+rayon = { workspace = true, optional = true }
+thiserror = { workspace = true }
+serde_json = { version = "1", optional = true }
+visloc-gsplat-core = { path = "../gsplat-core", version = "0.5.0", features = ["colmap-io"] }
+visloc-core = { path = "../core", version = "0.5.0" }
+visloc-gsplat-render = { path = "../gsplat-render", version = "0.5.0" }
+visloc-io = { path = "../io", version = "0.5.0" }
+visloc-ba-gpu = { path = "../ba-gpu", version = "0.5.0", optional = true }
+visloc-sift-gpu = { path = "../sift-gpu", version = "0.5.0", optional = true }
+visloc-slam = { path = "../../pipelines/slam", version = "0.5.0", optional = true }
+visloc-vision = { path = "../vision", version = "0.5.0", optional = true }
+wgpu = { workspace = true, optional = true }
+
+[[example]]
+name = "gsplat_eval"
+path = "examples/gsplat_eval.rs"
+required-features = ["gpu"]
+
+[[example]]
+name = "gsplat_render_server"
+path = "examples/gsplat_render_server.rs"
+required-features = ["gpu"]
+
+[[example]]
+name = "gsplat_studio"
+path = "examples/gsplat_studio.rs"
+required-features = ["studio"]
+
+[[example]]
+name = "splat_format_fidelity"
+path = "examples/splat_format_fidelity.rs"
+required-features = ["studio"]
+
+[[example]]
+name = "gsplat_mesh"
+path = "examples/gsplat_mesh.rs"
+required-features = ["gpu"]
+
+[[example]]
+name = "gsplat_train"
+path = "examples/gsplat_train.rs"
+required-features = ["gpu"]
+
+[[example]]
+name = "gsplat_photos"
+path = "examples/gsplat_photos.rs"
+required-features = ["gpu", "euroc"]
+
+[[example]]
+name = "insv_stitch"
+path = "examples/insv_stitch.rs"
+required-features = ["euroc"]
+
+[[example]]
+name = "insta360_lens_cameras"
+path = "examples/insta360_lens_cameras.rs"
+
+[[example]]
+name = "gsplat_euroc"
+path = "examples/gsplat_euroc.rs"
+required-features = ["gpu", "euroc"]
+
+[[example]]
+name = "raster_parity"
+path = "examples/raster_parity.rs"
+required-features = ["gpu"]
+
+[lib]
+doctest = false
+
+[lints.rust]
+unsafe_code = "deny"
