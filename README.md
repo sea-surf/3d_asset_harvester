@@ -1,8 +1,8 @@
 # 3DGS and Mesh Asset Harvester
 
-End-to-end **Images/Videos &rarr; 3D Gaussian Splatting &rarr; 3D Surface Mesh &rarr; Semantic Object Asset Harvester** with a built-in local GUI.
+**Images/Videos &rarr; 3D Gaussian Splatting &rarr; 3D Surface Mesh &rarr; Semantic Object Asset Harvester** with a built-in local GUI.
 
-Built on pure-Rust Structure-from-Motion, `wgpu` 3D Gaussian Splatting, and TSDF Surface Nets (`visloc-rs`), paired with multi-view **Ultralytics YOLOE** 2D-to-3D semantic lifting so you can isolate individual objects (such as `[x] tree`, `[x] person`, `[x] building`, `[x] bench`, `[x] van`) and harvest clean 3D meshes (`.glb` / `.ply`) or metric Z-up 3D Gaussian Splatting OpenUSD bundles (`.ply` + `.usda`).
+It works by transofrming the images and videos of a real world scenario into a 3D Gaussian Splatting for the extraction of isolated elements with the help of YOLO or another computer vision model. It is a modified version from [visloc-rs](https://github.com/rsasaki0109/visloc-rs) and inspired by the [asset harvester from nvidia](https://github.com/NVIDIA/asset-harvester).
 
 <p align="center">
   <img src="assets/tree/gaussian.png" alt="1. Gaussian" width="50%">
