@@ -1,21 +1,20 @@
-# 3DGS & Mesh Asset Harvester
+# 3DGS and Mesh Asset Harvester
 
-End-to-end **Drone Images/Videos &rarr; 3D Gaussian Splatting &rarr; 3D Surface Mesh &rarr; Semantic Object Asset Harvester** with a built-in local WebGL2 GUI.
+End-to-end **Images/Videos &rarr; 3D Gaussian Splatting &rarr; 3D Surface Mesh &rarr; Semantic Object Asset Harvester** with a built-in local GUI.
 
 Built on pure-Rust Structure-from-Motion, `wgpu` 3D Gaussian Splatting, and TSDF Surface Nets (`visloc-rs`), paired with multi-view **Ultralytics YOLOE** 2D-to-3D semantic lifting so you can isolate individual objects (such as `[x] tree`, `[x] person`, `[x] building`, `[x] bench`, `[x] van`) and harvest clean 3D meshes (`.glb` / `.ply`) or metric Z-up 3D Gaussian Splatting OpenUSD bundles (`.ply` + `.usda`).
 
 <p align="center">
-  <img src="assets/tree/1.imgs.jpg" alt="1. Input drone photo" width="32%">
-  <img src="assets/tree/2.gaussian.png" alt="2. Reconstructed 3D Gaussian Splat" width="32%">
-  <img src="assets/tree/3.mesh.png" alt="3. Extracted 3D Surface Mesh" width="32%">
+  <img src="assets/tree/gaussian.png" alt="1. Gaussian" width="50%">
+  <img src="assets/tree/gaussian_select.png" alt="2. Gaussian Asset" width="50%">
 </p>
 <p align="center">
-  <sub>Left: Raw drone capture &middot; Center: Reconstructed 3D Gaussian Splat (<code>scene.ply</code>) &middot; Right: Extracted TSDF 3D Surface Mesh (<code>mesh.ply</code> / <code>mesh.glb</code>)</sub>
+  <sub>3D Gaussian Splat from the Images and Videos and the extracted 3D Asset Class with the help of YOLO.</sub>
 </p>
 
 ---
 
-## Quick Start (Run From the Get-Go)
+## Setup
 
 ### Option A — One-Click Launch with `uv` (Recommended)
 If you have [`uv`](https://docs.astral.sh/uv/) installed, **no manual virtual environment setup is required**. From the repository root:
@@ -53,7 +52,7 @@ python -m app.server --port 8085 --open
 
 ---
 
-## Requirements & First-Time Clone Notes
+## Requirement Notes
 
 | Requirement | Purpose | First-Time Clone Behavior |
 | --- | --- | --- |
@@ -71,7 +70,7 @@ python -m app.server --port 8085 --open
 
 ---
 
-## The 4 Studio Tabs
+## Overview of the GUI
 
 1. **`1 · Upload Media`**
    - Upload drone `.JPG`/`.PNG` photos, `.MP4`/`.MOV` orbit videos, and optional DJI `.SRT`/`.MRK` telemetry — or point directly to a local folder (e.g. `assets/drone_imagens_videos`).
@@ -84,18 +83,6 @@ python -m app.server --port 8085 --open
 4. **`4 · Asset Harvester`**
    - Combines **YOLO Detected Class Checkboxes** (run on sampled real dataset frames, lifted to 3D with Z-buffer occlusion checking and KD-Tree outlier pruning) with a customizable **3D Spatial Crop Volume**.
    - Exports clean, recentered, metric Z-up 3D Gaussian Splatting `.ply` files + OpenUSD `.usda` stages alongside harvested `.glb`/`.ply` meshes.
-
----
-
-## Building the Rust Reconstruction Engine From Source (Optional)
-
-The repository retains the full pure-Rust workspace crates (`crates/`, `pipelines/`, `src/`). If you prefer compiling `gsplat_photos` from source instead of using the auto-downloaded release binary (requires **Rust 1.88+**):
-
-```bash
-cargo build --release -p visloc-gsplat-train --features gpu,euroc --example gsplat_photos
-```
-
-`app/server.py` automatically detects binaries built at `target/release/examples/gsplat_photos` (or placed in `bin/`).
 
 ---
 
@@ -166,4 +153,4 @@ cargo build --release -p visloc-gsplat-train --features gpu,euroc --example gspl
 
 ## License
 
-Licensed under either of [Apache License, Version 2.0](LICENSE-APACHE) or [MIT License](LICENSE-MIT), at your option.
+[MIT License](LICENSE-MIT)
