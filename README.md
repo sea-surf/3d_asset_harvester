@@ -1,156 +1,122 @@
-# 3DGS and Mesh Asset Harvester
+# 3DGS & Mesh Asset Harvester: Extracting 3D Assets from Real-World Captures
 
-**Images/Videos &rarr; 3D Gaussian Splatting &rarr; 3D Surface Mesh &rarr; Semantic Object Asset Harvester** with a built-in local GUI.
+[![License: MIT](https://img.shields.io/badge/License-MIT-orange)](LICENSE-MIT)
+[![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue)](LICENSE-APACHE)
+[![Backend](https://img.shields.io/badge/Engine-Rust%20%2B%20wgpu%20%2F%20CUDA-dea584?logo=rust)](Cargo.toml)
+[![GUI](https://img.shields.io/badge/GUI-WebGL2%20%7C%20Vulkan%20Desktop-3776ab)](gui/README.md)
 
-It works by transofrming the images and videos of a real world scenario into a 3D Gaussian Splatting for the extraction of isolated elements with the help of YOLO or another computer vision model. It is a modified version from [visloc-rs](https://github.com/rsasaki0109/visloc-rs) and inspired by the [asset harvester from nvidia](https://github.com/NVIDIA/asset-harvester).
+**3DGS & Mesh Asset Harvester** is an end-to-end local pipeline — available as both a WebGL2 browser app and a standalone native Vulkan desktop GUI — that reconstructs real-world images and drone videos into 3D Gaussian Splats and surface meshes, then isolates semantic 3D object assets automatically using YOLO 2D-to-3D lifting. Built on a modified [visloc-rs](https://github.com/rsasaki0109/visloc-rs) engine and inspired by [NVIDIA Asset Harvester](https://github.com/NVIDIA/asset-harvester).
 
-<p align="center">
-  <img src="assets/tree/gaussian.png" alt="1. Gaussian" width="50%">
-  <img src="assets/tree/gaussian_select.png" alt="2. Gaussian Asset" width="50%">
-</p>
-<p align="center">
-  <sub>3D Gaussian Splat from the Images and Videos and the extracted 3D Asset Class with the help of YOLO.</sub>
-</p>
+## Pipeline Overview
 
----
+Images / Videos ─► 3D Gaussian Splat ─► 3D Surface Mesh ─► YOLO Element Isolation & Export (`.ply`, `.glb`)
 
-## Setup
+<table>
+  <tr>
+    <th>Reconstructed 3D Gaussian Splat</th>
+    <th>YOLO-Extracted 3D Object Asset</th>
+  </tr>
+  <tr>
+    <td><img src="assets/tree/gaussian.png" alt="3D Gaussian Splat" width="420"></td>
+    <td><img src="assets/tree/gaussian_select.png" alt="Extracted 3D Asset" width="420"></td>
+  </tr>
+</table>
 
-### Option A — One-Click Launch with `uv` (Recommended)
-If you have [`uv`](https://docs.astral.sh/uv/) installed, **no manual virtual environment setup is required**. From the repository root:
+## User Guide
 
-- **Windows:** Double-click **`run_asset_harvester.bat`** (or run `.\run_asset_harvester.bat` in PowerShell / CMD)
-- **Linux / macOS:**
-  ```bash
-  chmod +x run_asset_harvester.sh
-  ./run_asset_harvester.sh
-  ```
+Run the pipeline either in your browser on **`http://127.0.0.1:8085`** or as a standalone native desktop app via **[`AssetHarvester.exe`](gui/dist/AssetHarvester.exe)**.
 
-The server starts on **`http://127.0.0.1:8085`** and opens your browser automatically.
+<details>
+<summary><b>Web UI Setup</b></summary>
 
-### Option B — First-Time Clone Setup with Standard `pip` + `venv`
-If you prefer a traditional Python virtual environment without `uv`:
+#### Prerequisites
+
+- **Python** 3.10+ (or [`uv`](https://docs.astral.sh/uv/) for zero-setup execution)
+- **Git** (required once to install Ultralytics CLIP)
+- **FFmpeg** *(optional)* — needed only when importing `.MP4` / `.MOV` videos
+- **GPU** — works on laptops via **`wgpu`** (Vulkan / DX12 / Metal) or CPU fallback; **NVIDIA CUDA** is auto-detected when `nvidia-smi` is available
+- **Browser** with WebGL2 enabled
+
+> **Note:** The `gsplat_photos` binary (`bin/`) and YOLOE weights (`runs/.models/`) are downloaded automatically on first use.
+
+#### Option A: One-Click Launch with `uv` (Recommended)
 
 ```bash
-# 1. Clone the repository
-git clone <your-repo-url>
-cd visloc-rs
+# Windows
+.\run_asset_harvester.bat
 
-# 2. Create and activate a Python 3.10+ virtual environment
+# Linux / macOS
+chmod +x run_asset_harvester.sh
+./run_asset_harvester.sh
+```
+
+#### Option B: Manual Install (`pip` + `venv`)
+
+```bash
+git clone https://github.com/sea-surf/asset_harvester.git
+cd asset_harvester
+
 python -m venv .venv
-# Windows (PowerShell):
-.\.venv\Scripts\Activate.ps1
-# Linux / macOS:
-# source .venv/bin/activate
+# Windows (PowerShell): .\.venv\Scripts\Activate.ps1
+# Linux / macOS:        source .venv/bin/activate
 
-# 3. Install Python dependencies (Git is required for the Ultralytics CLIP package)
 pip install -r requirements.txt
-
-# 4. Launch the Asset Harvester GUI
 python -m app.server --port 8085 --open
 ```
 
----
+</details>
 
-## Requirement Notes
+<details>
+<summary><b>Standalone Desktop GUI</b></summary>
 
-| Requirement | Purpose | First-Time Clone Behavior |
-| --- | --- | --- |
-| **Python 3.10+** | Runs the local HTTP backend (`app/server.py`) and 2D&rarr;3D YOLO semantic lifter (`app/semantics.py`) | Installed via `uv` automatically or `pip install -r requirements.txt` |
-| **Python Packages** (`requirements.txt`) | `numpy`, `scipy`, `opencv-python`, `ultralytics` (`>=8.4.0`), and `clip` | Cached automatically by `uv`, or installed into `.venv` via `pip` |
-| **Git** | Needed once when installing `clip @ git+https://github.com/ultralytics/CLIP.git` | Standard `git` CLI on `PATH` |
-| **FFmpeg** | Extracts motion-filtered RGB frames when uploading `.MP4` / `.MOV` drone videos | Install `ffmpeg` on `PATH` (or `C:\ffmpeg\ffmpeg.exe` on Windows). Not needed for image-only folders |
-| **`gsplat_photos` Binary** | Pure-Rust + `wgpu` SfM, 3DGS trainer, and TSDF mesh extractor | **Auto-downloaded** into `bin/` on your first reconstruction run if not already built locally via Cargo |
-| **YOLOE Weights** | `yoloe-11s-seg-pf.pt`, `yoloe-11s-seg.pt`, and `mobileclip_blt.ts` | **Auto-downloaded** into `runs/.models/` the first time semantic class detection runs |
-| **Modern Browser** | Chrome, Edge, Firefox, or Safari with **WebGL2** enabled | Renders 3D Gaussian Splats and 3D Meshes interactively |
+Native **Vulkan + Dear ImGui + GLFW** desktop application mirroring the 3-stage Web UI with zero external runtime DLLs.
 
-### Hardware Compatibility (Notebook Mode & NVIDIA CUDA Mode)
-- **Notebook / No-NVIDIA-GPU Mode (`wgpu` / CPU):** Works out of the box on laptops with integrated graphics (Intel Iris Xe, AMD Radeon iGPU, Apple Silicon) via `wgpu` (Vulkan / DirectX 12 / Metal), with a strict `--cpu` fallback option.
-- **NVIDIA GPU Mode (CUDA + OpenUSD / Harmonizer):** Automatically detected when `nvidia-smi` is present, unlocking higher-density 3DGS presets and exporting metric Z-up OpenUSD stages (`.usda`) + Harmonizer configs (`--enable-harmonizer-temporal`) for external simulation pipelines such as NVIDIA Omniverse NuRec.
+- **Download / Run:** Launch [`gui/dist/AssetHarvester.exe`](gui/dist/AssetHarvester.exe) (or portable archive [`gui/dist/AssetHarvester-win64.zip`](gui/dist/AssetHarvester-win64.zip)).
+- **Build from Source** *(requires CMake 3.15+, Visual Studio C++17, and the [Vulkan SDK](https://vulkan.lunarg.com/sdk/home#windows))*:
+  ```bat
+  gui\scripts\build.bat
+  ```
 
----
+</details>
 
-## Overview of the GUI
+<details>
+<summary><b>End-to-End GUI Workflow</b></summary>
 
-1. **`1 · Upload Media`**
-   - Upload drone `.JPG`/`.PNG` photos, `.MP4`/`.MOV` orbit videos, and optional DJI `.SRT`/`.MRK` telemetry — or point directly to a local folder (e.g. `assets/drone_imagens_videos`).
-   - Automatically skips DJI `*_F.MP4` false-color NDVI streams, trims stationary startup hover frames using `.SRT` GPS logs, and undistorts mechanical-shutter DJI 20 MP stills using embedded XMP `DewarpData`.
-   - Switch between **Notebook Mode (No CUDA)** and **NVIDIA GPU (CUDA)** profiles and monitor live progress.
-2. **`2 · 3D Gaussian Splat`**
-   - Interactive WebGL2 EWA covariance splat viewer with asynchronous Web Worker depth sorting, camera-pose stepping across all recovered drone viewpoints (`◀` / `▶`), Gaussian scale control, and dynamic `{class_name}_splat.ply` saving.
-3. **`3 · 3D Mesh`**
-   - Interactive WebGL2 3D surface mesh viewer (**Vertex RGB** and **Shaded Geometry** modes), collapsible manual 3D spatial crop sliders (in meters), a dedicated **`Harvest Selected 3D Mesh`** action, and dynamic **`Save {classes}_mesh.glb`** / **`Save {classes}_mesh.ply`** exports.
-4. **`4 · Asset Harvester`**
-   - Combines **YOLO Detected Class Checkboxes** (run on sampled real dataset frames, lifted to 3D with Z-buffer occlusion checking and KD-Tree outlier pruning) with a customizable **3D Spatial Crop Volume**.
-   - Exports clean, recentered, metric Z-up 3D Gaussian Splatting `.ply` files + OpenUSD `.usda` stages alongside harvested `.glb`/`.ply` meshes.
+1. **Dataset** — Drop `.JPG`/`.PNG` images or `.MP4`/`.MOV` videos (or point to a local folder) to reconstruct the scene automatically.
+2. **Gaussian Splat** — Explore the 3D Gaussian Splatting scene in real time, isolate detected scene elements (powered by YOLO running behind the scenes on dataset frames), and export full or isolated `.ply` splats.
+3. **3D Mesh** — Inspect the reconstructed 3D surface mesh (`Color` or `Shaded`), isolate the same YOLO-detected elements in real time, and export `.glb` or `.ply` meshes.
 
----
+</details>
 
-## Repository Structure Map
+<details>
+<summary><b>Repository Structure</b></summary>
 
 ```text
-.
-├── run_asset_harvester.bat       # Windows one-click launcher (starts server & opens browser)
+asset_harvester/
+├── app/
+│   ├── server.py                 # HTTP API, job runner, and .ply / .glb exporter
+│   ├── semantics.py              # Behind-the-scenes YOLO 2D segmentation & 3D lifting
+│   └── static/index.html         # Minimalist 3-stage WebGL2 GUI
+├── gui/                          # Standalone native Vulkan + ImGui desktop GUI
+│   ├── dist/AssetHarvester.exe   # Prebuilt single-file Windows executable
+│   ├── src/main.cpp              # Desktop UI & application loop
+│   ├── include/                  # Vulkan 3D renderer, scene I/O, and SPIR-V shaders
+│   └── scripts/build.bat         # One-step CMake Release build script
+├── assets/
+│   └── tree/                     # Showcase screenshots (gaussian.png, gaussian_select.png)
+├── crates/                       # Rust SfM, wgpu SIFT/BA, 3DGS training/rendering, MVS
+├── pipelines/                    # Rust visual localization, SLAM, and mapping pipelines
+├── configs/                      # Camera and pipeline presets
+├── run_asset_harvester.bat       # Windows launcher
 ├── run_asset_harvester.sh        # Linux / macOS launcher
-├── requirements.txt              # Python dependencies for first-time pip / venv setup
-├── README.md                     # Project documentation, setup guide, and structure map
-├── Cargo.toml                    # Rust workspace manifest for the SfM / 3DGS / MVS engine
-├── Cargo.lock                    # Locked Rust dependency graph
-├── rust-toolchain.toml           # Pinned Rust toolchain specification (1.88+)
-├── LICENSE-APACHE                # Apache-2.0 license
-├── LICENSE-MIT                   # MIT license
-│
-├── app/                          # Asset Harvester Web GUI & 2D->3D Semantic Lifting App
-│   ├── __init__.py
-│   ├── server.py                 # HTTP API server, hardware detector, job runner, GLB & OpenUSD exporter
-│   ├── semantics.py              # Sampled dataset-frame YOLOE detector & depth-occluded 2D->3D lifter
-│   └── static/
-│       └── index.html            # 4-tab WebGL2 frontend (Upload, 3D Splat, 3D Mesh, Asset Harvester)
-│
-├── assets/                       # Sample media & showcase visuals
-│   ├── tree/                     # Tracked showcase screenshots (input, 3DGS, 3D mesh)
-│   │   ├── 1.imgs.jpg
-│   │   ├── 2.gaussian.png
-│   │   └── 3.mesh.png
-│   └── drone_imagens_videos/     # Local raw drone capture folder (git-ignored >100 MB media)
-│
-├── crates/                       # Core Rust crates (SfM, wgpu SIFT/BA, 3DGS training/rendering, MVS)
-│   ├── ba-gpu/                   # wgpu bundle-adjustment solver
-│   ├── core/                     # Camera models, SE(3)/Sim(3) types, geometry primitives
-│   ├── dpvo-cuda-runtime/        # Optional CUDA runtime bindings
-│   ├── gsplat-core/              # Gaussian scene structures, PLY/.splat/SPZ/SOG I/O, TSDF & Surface Nets
-│   ├── gsplat-cpu/               # Reference CPU Gaussian rasterizer
-│   ├── gsplat-cuda/              # Optional CUDA 3DGS trainer backend
-│   ├── gsplat-render/            # Hand-written wgpu forward/depth Gaussian renderer
-│   ├── gsplat-train/             # End-to-end `gsplat_photos` pipeline (SfM -> 3DGS -> TSDF mesh)
-│   ├── io/                       # EXIF, COLMAP, and sensor dataset readers/writers
-│   ├── mvs/                      # Dense multi-view stereo crate
-│   ├── sift-gpu/                 # VLFeat-compatible wgpu SIFT extractor & matcher
-│   └── vision/                   # Feature extraction, RANSAC two-view verification, PnP
-│
-├── pipelines/                    # High-level Rust visual localization & mapping pipelines
-│   ├── basalt/                   # Visual-inertial odometry & mapping port
-│   ├── fusion/                   # Pose-graph & sensor fusion
-│   ├── localization/             # 2D-3D map localization
-│   ├── map-localize/             # Map relocalization pipeline
-│   ├── mapping/                  # Incremental & global SfM mapping
-│   ├── navigation/               # Navigation helpers
-│   ├── objects/                  # Multi-object tracking & 3D bounding-box estimation
-│   ├── slam/                     # Visual / visual-inertial SLAM & metric scale alignment
-│   └── tracking/                 # Sequential feature & pose tracking
-│
-├── src/                          # Root `visloc-rs` library entry point
-├── configs/                      # Camera & pipeline configuration presets
-├── examples/                     # Standalone Rust CLI examples
-├── tests/                        # Rust workspace integration tests
-├── third_party/                  # Third-party license notices
-│
-├── bin/                          # Prebuilt `gsplat_photos` binary directory (git-ignored, auto-fetched)
-└── runs/                         # Local reconstruction outputs & cached YOLO weights (git-ignored)
-    ├── .models/                  # Cached YOLOE & MobileCLIP weights
-    └── tree_drone/               # Preloaded drone tree reconstruction (scene.ply, mesh.ply, mesh.glb, semantics/)
+├── requirements.txt              # Python dependencies
+├── Cargo.toml                    # Rust workspace manifest
+├── LICENSE-MIT
+└── LICENSE-APACHE
 ```
+
+</details>
 
 ## License
 
-[MIT License](LICENSE-MIT)
+[MIT License](LICENSE-MIT) and [Apache License 2.0](LICENSE-APACHE).

@@ -1,5 +1,6 @@
-# Rust build artifacts
+# Rust & C++ GUI build artifacts
 /target/
+/gui/build/
 **/*.rs.bk
 
 # Virtual environments & Python caches

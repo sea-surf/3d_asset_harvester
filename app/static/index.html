@@ -3,660 +3,847 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>3DGS &amp; Mesh Asset Harvester</title>
+<title>Asset Harvester</title>
 <style>
   :root {
-    --bg: #0b0e13;
-    --surface: rgba(19, 24, 32, 0.93);
-    --surface-solid: #141a23;
-    --surface-2: #1c2430;
-    --border: rgba(255, 255, 255, 0.10);
-    --ink: #ecf0f6;
-    --muted: #93a0b4;
-    --accent: #38bdf8;
-    --accent-2: #76b900;
-    --danger: #f43f5e;
-    --radius: 12px;
+    --bg: #0d0d0f;
+    --glass: rgba(28, 28, 30, 0.74);
+    --glass-elevated: rgba(38, 38, 42, 0.78);
+    --control: rgba(255, 255, 255, 0.06);
+    --control-hover: rgba(255, 255, 255, 0.11);
+    --control-active: rgba(255, 255, 255, 0.17);
+    --border: rgba(255, 255, 255, 0.085);
+    --border-strong: rgba(255, 255, 255, 0.15);
+    --text: #f5f5f7;
+    --text-secondary: #98989d;
+    --text-tertiary: #636366;
+    --accent: #0a84ff;
+    --accent-hover: #409cff;
+    --accent-soft: rgba(10, 132, 255, 0.16);
+    --danger: #ff453a;
+    --blur: saturate(180%) blur(28px);
+    --shadow: 0 18px 44px rgba(0, 0, 0, 0.45), 0 1px 0 rgba(255, 255, 255, 0.04) inset;
     color-scheme: dark;
   }
+
   * { box-sizing: border-box; }
+
   html, body {
-    margin: 0; padding: 0; width: 100%; height: 100%;
-    background: var(--bg); color: var(--ink);
-    font-family: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Inter", system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    font-variant-numeric: tabular-nums;
     overflow: hidden;
-  }
-
-  header.topbar {
-    position: fixed; top: 0; left: 0; right: 0; height: 58px; z-index: 40;
-    background: rgba(13, 17, 23, 0.94);
-    border-bottom: 1px solid var(--border);
-    backdrop-filter: blur(10px);
-    display: flex; align-items: center; justify-content: space-between;
-    padding: 0 18px; gap: 14px;
-  }
-  .brand {
-    display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 15px;
-    letter-spacing: -0.01em; white-space: nowrap;
-  }
-  .brand-dot {
-    width: 10px; height: 10px; border-radius: 50%;
-    background: linear-gradient(135deg, var(--accent), var(--accent-2));
-    box-shadow: 0 0 10px rgba(56, 189, 248, 0.5);
-  }
-  nav.tabs {
-    display: flex; gap: 6px; background: #090c10; padding: 4px;
-    border-radius: 10px; border: 1px solid var(--border);
-  }
-  nav.tabs button {
-    border: 0; background: transparent; color: var(--muted);
-    font: inherit; font-size: 13px; font-weight: 500;
-    padding: 7px 14px; border-radius: 7px; cursor: pointer;
-    transition: all 0.15s ease; white-space: nowrap;
-  }
-  nav.tabs button:hover { color: var(--ink); background: rgba(255,255,255,0.04); }
-  nav.tabs button.active {
-    background: var(--surface-2); color: #fff; font-weight: 600;
-    box-shadow: inset 0 0 0 1px rgba(56, 189, 248, 0.45);
-  }
-  nav.tabs button.active.nurec-tab {
-    box-shadow: inset 0 0 0 1px rgba(118, 185, 0, 0.65);
-    color: #d9f99d;
-  }
-
-  .top-right { display: flex; align-items: center; gap: 10px; font-size: 12px; }
-  select.run-picker {
-    background: var(--surface-2); color: var(--ink); border: 1px solid var(--border);
-    border-radius: 8px; padding: 6px 10px; font: inherit; font-size: 12.5px; cursor: pointer;
-  }
-  .hw-badge {
-    padding: 5px 10px; border-radius: 999px; font-size: 11.5px; font-weight: 600;
-    border: 1px solid var(--border); white-space: nowrap;
-  }
-  .hw-badge.notebook { background: rgba(56, 189, 248, 0.12); color: #7dd3fc; border-color: rgba(56,189,248,0.3); }
-  .hw-badge.cuda { background: rgba(118, 185, 0, 0.16); color: #bef264; border-color: rgba(118,185,0,0.4); }
-
-  #gl-stage {
-    position: fixed; top: 58px; left: 0; right: 0; bottom: 0; z-index: 1;
-    background: radial-gradient(circle at 55% 45%, #18202c 0%, #090c10 100%);
-  }
-  canvas#gl { width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; }
-  canvas#gl:active { cursor: grabbing; }
-  #gl-loading {
-    position: fixed; top: 74px; left: 50%; transform: translateX(-50%); z-index: 30;
-    background: rgba(14, 18, 25, 0.94); border: 1px solid rgba(56,189,248,0.35);
-    padding: 8px 16px; border-radius: 999px; font-size: 12.5px; color: var(--accent);
-    font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
-    box-shadow: 0 8px 24px rgba(0,0,0,0.5);
-  }
-
-  /* Window 1: Upload */
-  #win-upload {
-    position: fixed; top: 58px; left: 0; right: 0; bottom: 0; z-index: 20;
-    background: var(--bg); overflow-y: auto; padding: 28px 24px 48px;
-  }
-  .upload-grid {
-    max-width: 1040px; margin: 0 auto;
-    display: grid; grid-template-columns: 1.15fr 0.85fr; gap: 22px;
-  }
-  @media (max-width: 860px) { .upload-grid { grid-template-columns: 1fr; } }
-
-  .card {
-    background: var(--surface-solid); border: 1px solid var(--border);
-    border-radius: var(--radius); padding: 20px 22px;
-  }
-  .card h2 { margin: 0 0 6px; font-size: 17px; font-weight: 600; }
-  .card p.sub { margin: 0 0 16px; font-size: 13px; color: var(--muted); line-height: 1.5; }
-
-  .dropzone {
-    border: 2px dashed rgba(56, 189, 248, 0.35);
-    background: rgba(56, 189, 248, 0.04);
-    border-radius: 10px; padding: 24px 18px; text-align: center;
-    cursor: pointer; transition: all 0.15s ease; margin-bottom: 14px;
-  }
-  .dropzone:hover, .dropzone.dragover {
-    border-color: var(--accent); background: rgba(56, 189, 248, 0.09);
-  }
-  .dropzone strong { display: block; font-size: 14px; margin-bottom: 4px; color: #e0f2fe; }
-  .dropzone span { font-size: 12.5px; color: var(--muted); }
-
-  .field { margin-bottom: 11px; }
-  .field label {
-    display: flex; justify-content: space-between; align-items: center;
-    font-size: 12px; font-weight: 500; color: #cbd5e1; margin-bottom: 4px;
-  }
-  .field input[type="text"], .field input[type="number"], .field select {
-    width: 100%; background: #0d1117; color: var(--ink);
-    border: 1px solid var(--border); border-radius: 8px;
-    padding: 7px 10px; font: inherit; font-size: 12.5px;
-  }
-  .field input[type="range"] { width: 100%; accent-color: var(--accent); margin: 2px 0; }
-
-  .mode-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 14px; }
-  .mode-card {
-    border: 1px solid var(--border); background: #0d1117; border-radius: 10px;
-    padding: 11px 12px; cursor: pointer; transition: all 0.15s;
-  }
-  .mode-card.selected { border-color: var(--accent); background: rgba(56, 189, 248, 0.08); }
-  .mode-card.selected.nurec { border-color: var(--accent-2); background: rgba(118, 185, 0, 0.10); }
-  .mode-card .m-title { font-size: 13px; font-weight: 600; margin-bottom: 3px; }
-  .mode-card .m-desc { font-size: 11.5px; color: var(--muted); line-height: 1.4; }
-
-  .btn {
-    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
-    border: 1px solid var(--border); border-radius: 8px;
-    padding: 8px 12px; font: inherit; font-size: 12.5px; font-weight: 600;
-    cursor: pointer; background: var(--surface-2); color: var(--ink);
-    text-decoration: none; transition: all 0.15s;
-  }
-  .btn:hover { filter: brightness(1.12); }
-  .btn.sm { padding: 5px 9px; font-size: 11.5px; }
-  .btn.primary { background: #0284c7; border-color: #38bdf8; color: #fff; }
-  .btn.nurec-btn { background: #4d7c0f; border-color: #84cc16; color: #fff; }
-  .btn.full { width: 100%; }
-
-  pre.console {
-    background: #07090d; border: 1px solid var(--border); border-radius: 8px;
-    padding: 12px; height: 220px; overflow-y: auto; margin: 10px 0 0;
-    font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
-    font-size: 11.5px; color: #94a3b8; line-height: 1.45; white-space: pre-wrap;
-  }
-  .progress-wrap {
-    height: 7px; background: #0b0f15; border-radius: 99px; overflow: hidden;
-    border: 1px solid var(--border); margin: 10px 0 6px;
-  }
-  .progress-bar {
-    height: 100%; width: 0%; background: linear-gradient(90deg, var(--accent), var(--accent-2));
-    transition: width 0.3s ease;
-  }
-
-  /* Left Floating Control Panels (Windows 2, 3, 4) */
-  .side-panel {
-    position: fixed; top: 72px; left: 16px; width: 344px; max-height: calc(100vh - 88px);
-    overflow-y: auto; z-index: 15;
-    background: var(--surface); border: 1px solid var(--border);
-    border-radius: var(--radius); padding: 15px 17px;
-    backdrop-filter: blur(10px);
-    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
-  }
-  .side-panel h3 { margin: 0 0 4px; font-size: 15px; font-weight: 600; }
-  .side-panel p.desc { margin: 0 0 11px; font-size: 12px; color: var(--muted); line-height: 1.45; }
-
-  /* Right Floating YOLO Detected-Class Checkboxes Dock (Shared across Windows 2, 3, 4!) */
-  .yolo-dock {
-    position: fixed; top: 72px; right: 16px; width: 300px; max-height: calc(100vh - 125px);
-    overflow-y: auto; z-index: 15;
-    background: var(--surface); border: 1px solid var(--border);
-    border-radius: var(--radius); padding: 14px 15px;
-    backdrop-filter: blur(10px);
-    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
-  }
-  .yolo-dock h4 {
-    margin: 0 0 4px; font-size: 13.5px; font-weight: 600;
-    display: flex; align-items: center; justify-content: space-between;
-  }
-  .yolo-dock p.sub { margin: 0 0 10px; font-size: 11.5px; color: var(--muted); line-height: 1.4; }
-  .cls-list { display: flex; flex-direction: column; gap: 5px; margin: 8px 0 10px; }
-  .cls-item {
-    display: flex; align-items: center; justify-content: space-between;
-    padding: 6px 9px; border-radius: 7px; background: rgba(0,0,0,0.28);
-    border: 1px solid var(--border); cursor: pointer; font-size: 12.5px;
-    transition: background 0.12s, border-color 0.12s;
-  }
-  .cls-item:hover { background: rgba(255,255,255,0.05); }
-  .cls-item.checked {
-    background: rgba(56, 189, 248, 0.12);
-    border-color: rgba(56, 189, 248, 0.45);
-  }
-  .cls-left { display: flex; align-items: center; gap: 8px; }
-  .cls-swatch { width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0; }
-  .cls-count { font-family: ui-monospace, monospace; font-size: 11px; color: var(--muted); }
-
-  .seg {
-    display: flex; gap: 4px; background: #0b0e13; padding: 3px;
-    border-radius: 8px; border: 1px solid var(--border); margin-bottom: 11px;
-  }
-  .seg button {
-    flex: 1; border: 0; background: transparent; color: var(--muted);
-    font: inherit; font-size: 12px; font-weight: 500; padding: 6px 8px;
-    border-radius: 6px; cursor: pointer;
-  }
-  .seg button.active { background: var(--surface-2); color: #fff; font-weight: 600; }
-
-  .cam-stepper { display: flex; align-items: center; gap: 8px; margin-bottom: 11px; }
-  .cam-stepper span {
-    flex: 1; text-align: center; font-size: 12px; color: var(--muted);
-    font-family: ui-monospace, SFMono-Regular, monospace;
-  }
-
-  .kv {
-    display: grid; grid-template-columns: auto 1fr; gap: 4px 10px;
-    font-size: 12px; margin: 9px 0 11px; padding: 9px 10px;
-    background: rgba(0,0,0,0.28); border-radius: 8px; border: 1px solid var(--border);
-  }
-  .kv dt { color: var(--muted); }
-  .kv dd { margin: 0; text-align: right; font-family: ui-monospace, monospace; color: #e2e8f0; }
-
-  .dl-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 9px; }
-  .hint-bar {
-    position: fixed; bottom: 14px; right: 16px; z-index: 12;
-    background: rgba(13, 17, 23, 0.85); border: 1px solid var(--border);
-    padding: 6px 12px; border-radius: 8px; font-size: 11.5px; color: var(--muted);
-    pointer-events: none;
-  }
-  .code-box {
-    background: #070a0e; border: 1px solid var(--border); border-radius: 7px;
-    padding: 8px 10px; font-family: ui-monospace, Consolas, monospace;
-    font-size: 11px; color: #bef264; overflow-x: auto; margin-top: 8px;
-    white-space: pre-wrap; word-break: break-all;
-  }
-  details.crop-box {
-    border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px;
-    background: rgba(0,0,0,0.22); margin-bottom: 11px;
-  }
-  details.crop-box summary {
-    cursor: pointer; font-size: 12.5px; font-weight: 600; color: #e2e8f0;
     user-select: none;
   }
+
+  /* Top macOS Translucent Toolbar */
+  header.toolbar {
+    position: fixed;
+    top: 0; left: 0; right: 0;
+    height: 52px;
+    z-index: 40;
+    background: rgba(18, 18, 20, 0.72);
+    backdrop-filter: var(--blur);
+    -webkit-backdrop-filter: var(--blur);
+    border-bottom: 1px solid var(--border);
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+    padding: 0 18px;
+  }
+
+  .toolbar-left {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+  }
+
+  .app-title {
+    font-size: 13.5px;
+    font-weight: 600;
+    letter-spacing: -0.015em;
+    color: var(--text);
+    white-space: nowrap;
+  }
+
+  .divider-dot {
+    width: 3px;
+    height: 3px;
+    border-radius: 50%;
+    background: var(--text-tertiary);
+    flex-shrink: 0;
+  }
+
+  select.scene-picker {
+    appearance: none;
+    -webkit-appearance: none;
+    background: var(--control) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%2398989d' stroke-width='1.4' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right 9px center;
+    color: var(--text-secondary);
+    border: 1px solid transparent;
+    border-radius: 7px;
+    padding: 4px 26px 4px 10px;
+    font: inherit;
+    font-size: 12.5px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: background 0.15s ease, color 0.15s ease;
+    max-width: 190px;
+    text-overflow: ellipsis;
+  }
+  select.scene-picker:hover {
+    background-color: var(--control-hover);
+    color: var(--text);
+  }
+  select.scene-picker:focus { outline: none; border-color: var(--border-strong); }
+  select.scene-picker option { background: #1c1c1e; color: var(--text); }
+
+  /* Center Segmented Control: Dataset -> Gaussian Splat -> 3D Mesh */
+  nav.segmented {
+    display: inline-flex;
+    align-items: center;
+    background: rgba(255, 255, 255, 0.055);
+    border: 1px solid var(--border);
+    padding: 3px;
+    border-radius: 10px;
+    gap: 2px;
+  }
+  nav.segmented button {
+    border: 0;
+    background: transparent;
+    color: var(--text-secondary);
+    font: inherit;
+    font-size: 12.5px;
+    font-weight: 500;
+    letter-spacing: -0.008em;
+    padding: 5px 14px;
+    border-radius: 7px;
+    cursor: pointer;
+    transition: all 0.16s cubic-bezier(0.25, 0.1, 0.25, 1);
+    white-space: nowrap;
+  }
+  nav.segmented button:hover {
+    color: var(--text);
+  }
+  nav.segmented button.active {
+    background: var(--control-active);
+    color: #fff;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.32), 0 0.5px 0 rgba(255, 255, 255, 0.12) inset;
+  }
+  .seg-arrow {
+    color: var(--text-tertiary);
+    font-size: 11px;
+    padding: 0 2px;
+    pointer-events: none;
+  }
+
+  .toolbar-right {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 10px;
+    font-size: 12px;
+    color: var(--text-secondary);
+  }
+  .meta-caption {
+    white-space: nowrap;
+    letter-spacing: -0.005em;
+  }
+
+  /* Full-Window WebGL2 Stage */
+  #gl-stage {
+    position: fixed;
+    inset: 0;
+    z-index: 1;
+    background: radial-gradient(ellipse at 50% 45%, #1b1b1f 0%, #0d0d0f 75%);
+  }
+  canvas#gl {
+    width: 100%;
+    height: 100%;
+    display: block;
+    cursor: grab;
+    touch-action: none;
+  }
+  canvas#gl:active { cursor: grabbing; }
+
+  #toast-pill {
+    position: fixed;
+    top: 68px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 45;
+    background: var(--glass-elevated);
+    backdrop-filter: var(--blur);
+    -webkit-backdrop-filter: var(--blur);
+    border: 1px solid var(--border-strong);
+    padding: 7px 15px;
+    border-radius: 999px;
+    font-size: 12.5px;
+    font-weight: 500;
+    color: var(--text);
+    box-shadow: var(--shadow);
+    pointer-events: none;
+  }
+
+  /* Stage 1: Minimalist Dataset Sheet */
+  #view-dataset {
+    position: fixed;
+    top: 52px; left: 0; right: 0; bottom: 0;
+    z-index: 20;
+    background: radial-gradient(ellipse at 50% 35%, #17171a 0%, #0d0d0f 75%);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+    overflow-y: auto;
+  }
+
+  .sheet {
+    width: 100%;
+    max-width: 452px;
+    background: var(--glass);
+    backdrop-filter: var(--blur);
+    -webkit-backdrop-filter: var(--blur);
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    padding: 28px;
+    box-shadow: var(--shadow);
+  }
+
+  .sheet h1 {
+    margin: 0 0 6px;
+    font-size: 20px;
+    font-weight: 600;
+    letter-spacing: -0.024em;
+  }
+
+  .sheet p.lead {
+    margin: 0 0 22px;
+    font-size: 13px;
+    line-height: 1.48;
+    color: var(--text-secondary);
+  }
+
+  .dropzone {
+    border: 1.5px dashed rgba(255, 255, 255, 0.16);
+    background: rgba(255, 255, 255, 0.025);
+    border-radius: 14px;
+    padding: 26px 18px;
+    text-align: center;
+    cursor: pointer;
+    transition: all 0.18s ease;
+  }
+  .dropzone:hover, .dropzone.dragover {
+    border-color: var(--accent);
+    background: rgba(10, 132, 255, 0.06);
+  }
+  .drop-icon {
+    width: 32px;
+    height: 32px;
+    margin: 0 auto 10px;
+    color: var(--text-secondary);
+    transition: color 0.18s ease;
+  }
+  .dropzone:hover .drop-icon { color: var(--accent); }
+  .drop-title {
+    display: block;
+    font-size: 13.5px;
+    font-weight: 500;
+    color: var(--text);
+    margin-bottom: 4px;
+  }
+  .drop-sub {
+    font-size: 12px;
+    color: var(--text-tertiary);
+  }
+
+  .or-sep {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 16px 0;
+    font-size: 11.5px;
+    color: var(--text-tertiary);
+  }
+  .or-sep::before, .or-sep::after {
+    content: "";
+    flex: 1;
+    height: 1px;
+    background: var(--border);
+  }
+
+  .input-group {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin-bottom: 18px;
+  }
+  .input-row {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+  .input-row label {
+    font-size: 11.5px;
+    font-weight: 500;
+    color: var(--text-secondary);
+  }
+  .text-input {
+    width: 100%;
+    background: rgba(0, 0, 0, 0.28);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    padding: 8px 11px;
+    font: inherit;
+    font-size: 13px;
+    transition: border-color 0.15s ease, background 0.15s ease;
+  }
+  .text-input::placeholder { color: var(--text-tertiary); }
+  .text-input:focus {
+    outline: none;
+    border-color: var(--accent);
+    background: rgba(0, 0, 0, 0.42);
+  }
+
+  /* Buttons */
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    border: 1px solid var(--border);
+    background: var(--control);
+    color: var(--text);
+    border-radius: 9px;
+    padding: 8px 13px;
+    font: inherit;
+    font-size: 12.5px;
+    font-weight: 500;
+    letter-spacing: -0.006em;
+    cursor: pointer;
+    text-decoration: none;
+    transition: background 0.15s ease, border-color 0.15s ease, opacity 0.15s ease;
+  }
+  .btn:hover:not(:disabled) { background: var(--control-hover); }
+  .btn:active:not(:disabled) { background: var(--control-active); }
+  .btn:disabled { opacity: 0.45; cursor: default; }
+
+  .btn-primary {
+    background: var(--accent);
+    border-color: transparent;
+    color: #fff;
+    font-weight: 500;
+  }
+  .btn-primary:hover:not(:disabled) { background: var(--accent-hover); }
+  .btn-primary:active:not(:disabled) { background: #0071e3; }
+
+  .btn-lg {
+    width: 100%;
+    height: 38px;
+    border-radius: 10px;
+    font-size: 13.5px;
+  }
+
+  /* Progress state inside Dataset Sheet */
+  .job-box {
+    margin-top: 18px;
+    padding-top: 16px;
+    border-top: 1px solid var(--border);
+  }
+  .job-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 12.5px;
+    margin-bottom: 8px;
+  }
+  .job-label { color: var(--text); font-weight: 500; }
+  .job-pct { color: var(--text-secondary); }
+  .progress-track {
+    height: 4px;
+    background: rgba(255, 255, 255, 0.08);
+    border-radius: 99px;
+    overflow: hidden;
+  }
+  .progress-fill {
+    height: 100%;
+    width: 0%;
+    background: var(--accent);
+    border-radius: 99px;
+    transition: width 0.35s ease;
+  }
+  .job-log-line {
+    margin-top: 8px;
+    font-size: 11.5px;
+    color: var(--text-tertiary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .sheet-footer {
+    margin-top: 18px;
+    padding-top: 15px;
+    border-top: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 12.5px;
+    color: var(--text-secondary);
+  }
+  .link-btn {
+    border: 0;
+    background: transparent;
+    color: var(--accent);
+    font: inherit;
+    font-size: 12.5px;
+    font-weight: 500;
+    cursor: pointer;
+    padding: 4px 0;
+  }
+  .link-btn:hover { color: var(--accent-hover); }
+
+  /* Right Floating Inspector (Elements & Export) */
+  aside.inspector {
+    position: fixed;
+    top: 68px;
+    right: 16px;
+    width: 264px;
+    max-height: calc(100vh - 88px);
+    z-index: 25;
+    background: var(--glass);
+    backdrop-filter: var(--blur);
+    -webkit-backdrop-filter: var(--blur);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 14px;
+    box-shadow: var(--shadow);
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .section-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 2px;
+  }
+  .section-title {
+    font-size: 11.5px;
+    font-weight: 600;
+    letter-spacing: 0.01em;
+    color: var(--text-secondary);
+  }
+  .section-badge {
+    font-size: 11px;
+    color: var(--text-tertiary);
+    max-width: 150px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .icon-btn {
+    width: 24px;
+    height: 24px;
+    border-radius: 6px;
+    border: 0;
+    background: transparent;
+    color: var(--text-secondary);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: background 0.14s ease, color 0.14s ease;
+  }
+  .icon-btn:hover:not(:disabled) {
+    background: var(--control-hover);
+    color: var(--text);
+  }
+  .icon-btn:disabled { opacity: 0.4; cursor: default; }
+
+  .search-wrap {
+    position: relative;
+  }
+  .search-input {
+    width: 100%;
+    background: rgba(255, 255, 255, 0.055);
+    border: 1px solid transparent;
+    border-radius: 8px;
+    padding: 6px 10px 6px 28px;
+    color: var(--text);
+    font: inherit;
+    font-size: 12px;
+    transition: all 0.15s ease;
+  }
+  .search-input::placeholder { color: var(--text-tertiary); }
+  .search-input:focus {
+    outline: none;
+    background: rgba(0, 0, 0, 0.35);
+    border-color: var(--accent);
+  }
+  .search-icon {
+    position: absolute;
+    left: 9px;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 12px;
+    height: 12px;
+    color: var(--text-tertiary);
+    pointer-events: none;
+  }
+
+  .yolo-status {
+    font-size: 11.5px;
+    color: var(--text-secondary);
+    padding: 0 2px;
+  }
+
+  .element-list {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    overflow-y: auto;
+    max-height: 270px;
+    padding-right: 2px;
+  }
+  .element-list::-webkit-scrollbar { width: 4px; }
+  .element-list::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.14); border-radius: 99px; }
+
+  .el-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 7px 9px;
+    border-radius: 8px;
+    border: 0;
+    background: transparent;
+    color: var(--text);
+    font: inherit;
+    font-size: 12.5px;
+    cursor: pointer;
+    text-align: left;
+    transition: background 0.12s ease;
+  }
+  .el-row:hover { background: var(--control); }
+  .el-row.selected {
+    background: var(--accent-soft);
+    color: #fff;
+    font-weight: 500;
+  }
+  .el-left {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    min-width: 0;
+  }
+  .el-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+  .el-name {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .el-right {
+    font-size: 11px;
+    color: var(--text-tertiary);
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex-shrink: 0;
+  }
+  .el-row.selected .el-right { color: var(--accent-hover); }
+
+  .inspector-divider {
+    height: 1px;
+    background: var(--border);
+    margin: 2px 0;
+  }
+
+  .export-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+  }
+  .export-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 7px;
+  }
+
+  /* Bottom Floating Viewport Control Pill */
+  .viewport-pill {
+    position: fixed;
+    bottom: 20px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 25;
+    background: var(--glass);
+    backdrop-filter: var(--blur);
+    -webkit-backdrop-filter: var(--blur);
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    padding: 5px 10px;
+    box-shadow: var(--shadow);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+  }
+  .pill-btn {
+    border: 0;
+    background: transparent;
+    color: var(--text-secondary);
+    font: inherit;
+    font-size: 12px;
+    font-weight: 500;
+    padding: 4px 9px;
+    border-radius: 999px;
+    cursor: pointer;
+    transition: background 0.14s ease, color 0.14s ease;
+    white-space: nowrap;
+  }
+  .pill-btn:hover {
+    background: var(--control-hover);
+    color: var(--text);
+  }
+  .pill-btn.active {
+    background: var(--control-active);
+    color: #fff;
+  }
+  .pill-counter {
+    font-size: 12px;
+    color: var(--text-secondary);
+    min-width: 56px;
+    text-align: center;
+  }
+  .pill-sep {
+    width: 1px;
+    height: 15px;
+    background: var(--border);
+  }
+  .scale-control {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    padding: 0 6px;
+    color: var(--text-secondary);
+    font-size: 11.5px;
+  }
+  .scale-control input[type="range"] {
+    width: 68px;
+    accent-color: var(--text);
+    cursor: pointer;
+  }
+
+  .micro-seg {
+    display: inline-flex;
+    background: rgba(255, 255, 255, 0.05);
+    border-radius: 999px;
+    padding: 2px;
+    gap: 2px;
+  }
+
   [hidden] { display: none !important; }
 </style>
 </head>
 <body>
 
-<header class="topbar">
-  <div class="brand">
-    <span class="brand-dot"></span>
-    <span>3DGS &amp; Mesh Asset Harvester</span>
+<header class="toolbar">
+  <div class="toolbar-left">
+    <span class="app-title">Asset Harvester</span>
+    <span class="divider-dot"></span>
+    <select id="run-select" class="scene-picker" title="Active Scene"></select>
   </div>
 
-  <nav class="tabs" role="tablist">
-    <button id="tab-1" class="active" onclick="switchWindow(1)">1 &middot; Upload Media</button>
-    <button id="tab-2" onclick="switchWindow(2)">2 &middot; 3D Gaussian Splat</button>
-    <button id="tab-3" onclick="switchWindow(3)">3 &middot; 3D Mesh</button>
-    <button id="tab-4" class="nurec-tab" onclick="switchWindow(4)">4 &middot; Asset Harvester</button>
+  <nav class="segmented" role="tablist" aria-label="Pipeline Stage">
+    <button id="tab-1" class="active" onclick="switchStage(1)">Dataset</button>
+    <span class="seg-arrow">&rsaquo;</span>
+    <button id="tab-2" onclick="switchStage(2)">Gaussian Splat</button>
+    <span class="seg-arrow">&rsaquo;</span>
+    <button id="tab-3" onclick="switchStage(3)">3D Mesh</button>
   </nav>
 
-  <div class="top-right">
-    <select id="run-select" class="run-picker" title="Active Scene"></select>
-    <span id="hw-pill" class="hw-badge notebook">Detecting GPU&hellip;</span>
+  <div class="toolbar-right">
+    <span id="scene-summary" class="meta-caption"></span>
   </div>
 </header>
 
 <div id="gl-stage">
   <canvas id="gl"></canvas>
 </div>
-<div id="gl-loading" hidden>Loading 3D scene&hellip;</div>
-<div id="gl-hint" class="hint-bar" hidden>
-  Left-drag: orbit &middot; Right/Shift-drag: pan &middot; Wheel: zoom &middot; WASD/QE: fly &middot; &larr;/&rarr;: drone photos
-</div>
+
+<div id="toast-pill" hidden></div>
 
 <!-- ===================================================================== -->
-<!-- SHARED RIGHT DOCK: YOLO DATASET-DETECTED CLASSES (TABS 2, 3, 4)       -->
+<!-- STAGE 1: DATASET IMPORT                                               -->
 <!-- ===================================================================== -->
-<aside id="yolo-dock" class="yolo-dock" hidden>
-  <h4>
-    <span>Detected Scene Classes (YOLO)</span>
-    <button id="btn-rescan-yolo" class="btn sm" onclick="runDatasetYoloScan()" title="Re-run YOLO on 10 sampled dataset frames">Rescan</button>
-  </h4>
-  <p class="sub">
-    Detected from sampled dataset photos/video frames. Click any checkbox (e.g. <code>[x] tree</code>) to isolate that class and crop out the rest across <strong>3D Splat</strong>, <strong>3D Mesh</strong>, and <strong>Asset Harvester</strong>:
-  </p>
+<main id="view-dataset">
+  <section class="sheet">
+    <h1>Dataset</h1>
+    <p class="lead">Import images or video to reconstruct a 3D Gaussian Splat and surface mesh with automatic object isolation.</p>
 
-  <div style="display:flex; gap:6px; margin-bottom:8px;">
-    <input id="inp-yolo-prompt" type="text" placeholder="Optional extra class (e.g. dog)"
-           style="flex:1; background:#0d1117; color:var(--ink); border:1px solid var(--border); border-radius:7px; padding:5px 8px; font-size:12px;"
-           onkeydown="if(event.key==='Enter') runDatasetYoloScan()">
-    <button class="btn sm" onclick="clearClassSelection()" title="Uncheck all (show entire scene)">Show All</button>
-  </div>
+    <div id="dropzone" class="dropzone" onclick="document.getElementById('file-input').click()">
+      <svg class="drop-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="3" y="4" width="18" height="16" rx="3"/>
+        <circle cx="8.5" cy="9.5" r="1.5"/>
+        <path d="M21 15l-4.5-4.5a1.5 1.5 0 0 0-2.12 0L7 18"/>
+      </svg>
+      <span id="drop-label" class="drop-title">Drop images or video, or click to browse</span>
+      <span id="drop-sub" class="drop-sub">JPG, PNG, MP4, MOV</span>
+      <input id="file-input" type="file" multiple accept=".jpg,.jpeg,.png,.mp4,.mov,.srt,.mrk" hidden>
+    </div>
 
-  <div id="yolo-status" style="font-size:11.5px; color:var(--accent); margin-bottom:6px;"></div>
-  <div id="yolo-class-list" class="cls-list"></div>
+    <div class="or-sep">or local folder</div>
 
-  <button id="btn-snap-crop" class="btn sm full" onclick="snapCropToSelectedClasses()" hidden>
-    Center Camera on Checked Class
-  </button>
-</aside>
-
-<!-- ===================================================================== -->
-<!-- WINDOW 1: UPLOAD IMAGES & VIDEOS                                      -->
-<!-- ===================================================================== -->
-<main id="win-upload">
-  <div class="upload-grid">
-    <section class="card">
-      <h2>1. Upload Drone Images &amp; Videos</h2>
-      <p class="sub">
-        Upload RGB drone photos (<code>.JPG</code>/<code>.PNG</code>), orbit videos (<code>.MP4</code>/<code>.MOV</code>),
-        and optional DJI <code>.SRT</code>/<code>.MRK</code> logs — or point directly to a workspace folder.
-      </p>
-
-      <div id="dropzone" class="dropzone" onclick="document.getElementById('file-input').click()">
-        <strong id="drop-label">Drop drone photos &amp; videos here, or click to browse</strong>
-        <span>Supports mixed 20 MP stills (auto XMP DewarpData undistortion) + 1080p/4K MP4 video</span>
-        <input id="file-input" type="file" multiple accept=".jpg,.jpeg,.png,.mp4,.mov,.srt,.mrk" hidden>
+    <div class="input-group">
+      <div class="input-row">
+        <label for="folder-input">Folder Path</label>
+        <input id="folder-input" class="text-input" type="text" placeholder="assets/drone_imagens_videos">
       </div>
-
-      <div class="field">
-        <label><span>Or reconstruct directly from a local folder path</span><span style="color:var(--muted)">faster for large videos</span></label>
-        <div style="display:flex; gap:8px;">
-          <input id="folder-input" type="text" value="assets/drone_imagens_videos" placeholder="e.g. assets/drone_imagens_videos">
-          <button class="btn" onclick="startFolderJob()">Run Folder</button>
-        </div>
+      <div class="input-row">
+        <label for="run-name-input">Scene Name</label>
+        <input id="run-name-input" class="text-input" type="text" placeholder="new_scene">
       </div>
+    </div>
 
-      <div class="field">
-        <label><span>Scene / Run Name</span></label>
-        <input id="run-name-input" type="text" value="tree_drone_run2">
+    <button id="btn-process" class="btn btn-primary btn-lg" onclick="startDatasetPipeline()">
+      Reconstruct Scene
+    </button>
+
+    <div id="job-panel" class="job-box" hidden>
+      <div class="job-header">
+        <span id="job-stage" class="job-label">Preparing dataset&hellip;</span>
+        <span id="job-pct" class="job-pct">0%</span>
       </div>
-
-      <label style="display:block; font-size:12.5px; font-weight:600; margin:14px 0 7px; color:#cbd5e1;">
-        Compute Profile (Notebook without NVIDIA GPU vs. CUDA / NuRec Workstation)
-      </label>
-      <div class="mode-cards">
-        <div id="mc-notebook" class="mode-card selected" onclick="selectComputeMode('notebook_wgpu')">
-          <div class="m-title">&#128187; Notebook Mode (No CUDA)</div>
-          <div class="m-desc">Runs pure-Rust <code>wgpu</code> (Intel/AMD iGPU) or CPU fallback. Memory-safe streaming SIFT (1024 px, 10k steps).</div>
-        </div>
-        <div id="mc-cuda" class="mode-card nurec" onclick="selectComputeMode('cuda_nurec')">
-          <div class="m-title">&#9889; NVIDIA GPU (CUDA + NuRec)</div>
-          <div class="m-desc">High-density 3DGS preset (8k keypoints, 30k steps) + NVIDIA Omniverse NuRec Cosmos Harmonizer export.</div>
-        </div>
+      <div class="progress-track">
+        <div id="job-bar" class="progress-fill"></div>
       </div>
+      <div id="job-log" class="job-log-line"></div>
+    </div>
 
-      <div style="display:grid; grid-template-columns:repeat(3, 1fr); gap:10px;">
-        <div class="field">
-          <label><span>Training Steps</span></label>
-          <input id="steps-input" type="number" value="10000" min="0" max="50000" step="1000">
-        </div>
-        <div class="field">
-          <label><span>Max Resolution</span></label>
-          <input id="maxsize-input" type="number" value="1024" min="512" max="3840" step="128">
-        </div>
-        <div class="field">
-          <label><span>Video Frame Step</span></label>
-          <input id="stride-input" type="number" value="10" min="1" max="60">
-        </div>
-      </div>
-
-      <div style="display:flex; align-items:center; justify-content:space-between; margin:4px 0 14px; font-size:12.5px;">
-        <label style="display:flex; align-items:center; gap:7px; cursor:pointer;">
-          <input id="mesh-check" type="checkbox" checked>
-          <span>Also extract TSDF 3D Mesh (<code>mesh.ply</code>)</span>
-        </label>
-        <label style="display:flex; align-items:center; gap:7px; cursor:pointer; color:var(--muted);">
-          <input id="cpu-force-check" type="checkbox">
-          <span>Force strict CPU-only SfM</span>
-        </label>
-      </div>
-
-      <button class="btn primary full" onclick="startUploadJob()">
-        Upload Files &amp; Run 3D Reconstruction
-      </button>
-    </section>
-
-    <section class="card">
-      <h2>Pipeline Status &amp; Preloaded Scenes</h2>
-      <p class="sub">
-        Your reconstructed tree (<strong>90/90 poses &middot; 557,787 Gaussians &middot; 2.45M-triangle mesh</strong>)
-        is preloaded! Open Window 2, 3, or 4 to run behind-the-scenes YOLO object checkboxes &amp; custom 3D cropping.
-      </p>
-
-      <div style="display:grid; grid-template-columns:repeat(3, 1fr); gap:8px; margin-bottom:16px;">
-        <button class="btn" onclick="switchWindow(2)">Open 3D Splat &rarr;</button>
-        <button class="btn" onclick="switchWindow(3)">Open 3D Mesh &rarr;</button>
-        <button class="btn nurec-btn" onclick="switchWindow(4)">Asset Harvester &rarr;</button>
-      </div>
-
-      <div style="font-size:12.5px; display:flex; justify-content:space-between;">
-        <span>Job Stage: <strong id="job-stage" style="color:var(--accent)">idle (tree_drone ready)</strong></span>
-        <span id="job-pct">100%</span>
-      </div>
-      <div class="progress-wrap"><div id="job-bar" class="progress-bar" style="width:100%"></div></div>
-
-      <pre id="job-console" class="console">Ready. Detected preloaded scene 'tree_drone':
-- SfM: 90 / 90 registered cameras (0.550 px reprojection error, 9.8 cm RTK GPS Sim3 RMSE)
-- 3DGS: 557,787 Gaussians (scene.ply)
-- 3D Mesh: 2,445,736 triangles (mesh.ply / mesh.glb)
-- YOLO 3D Scanner: Automatically scans 6 behind-the-scenes 3DGS screenshots when you open Window 2, 3, or 4.</pre>
-
-      <div id="hw-details" style="margin-top:14px; font-size:12px; color:var(--muted); line-height:1.5;"></div>
-    </section>
-  </div>
+    <div id="existing-scene-bar" class="sheet-footer" hidden>
+      <span id="existing-scene-label">Scene ready</span>
+      <button class="link-btn" onclick="switchStage(2)">Open Gaussian Splat &rarr;</button>
+    </div>
+  </section>
 </main>
 
 <!-- ===================================================================== -->
-<!-- WINDOW 2: 3D GAUSSIAN SPLAT SHOWCASE                                  -->
+<!-- RIGHT FLOATING INSPECTOR: YOLO ELEMENTS & EXPORT (STAGES 2 & 3)       -->
 <!-- ===================================================================== -->
-<aside id="win-splat" class="side-panel" hidden>
-  <h3>2. 3D Gaussian Splatting</h3>
-  <p class="desc">Real-time EWA covariance splat renderer. Tick any YOLO class on the right to isolate it live.</p>
-
-  <div class="seg">
-    <button id="btn-splat-full" class="active" onclick="setSplatVariant('full')">Full Scene (Live Filter)</button>
-    <button id="btn-splat-tree" onclick="setSplatVariant('harvested')">Saved Harvest</button>
+<aside id="inspector" class="inspector" hidden>
+  <div class="section-head">
+    <span class="section-title">Elements</span>
+    <button id="btn-rescan" class="icon-btn" onclick="runDatasetYoloScan()" title="Re-analyze dataset frames with YOLO">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M21 2v6h-6"/><path d="M3 12a9 9 0 0 1 15-6.7L21 8"/>
+        <path d="M3 22v-6h6"/><path d="M21 12a9 9 0 0 1-15 6.7L3 16"/>
+      </svg>
+    </button>
   </div>
 
-  <div class="cam-stepper">
-    <button class="btn" onclick="stepView(-1)">&#9664;</button>
-    <span id="splat-view-label">Camera 1 / 90</span>
-    <button class="btn" onclick="stepView(1)">&#9654;</button>
+  <div class="search-wrap">
+    <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="11" cy="11" r="8"/><path d="M21 21l-4.3-4.3"/>
+    </svg>
+    <input id="inp-yolo-prompt" class="search-input" type="text" placeholder="Detect object (e.g. car, dog)&hellip;"
+           onkeydown="if(event.key==='Enter') runDatasetYoloScan()">
   </div>
 
-  <div class="field">
-    <label><span>Gaussian Scale Multiplier</span><span id="lbl-splat-scale">1.00&times;</span></label>
-    <input id="rng-splat-scale" type="range" min="0.25" max="2.0" step="0.05" value="1.0"
-           oninput="splatScaleMult=parseFloat(this.value); document.getElementById('lbl-splat-scale').textContent=splatScaleMult.toFixed(2)+'×';">
+  <div id="yolo-status" class="yolo-status" hidden></div>
+
+  <div id="element-list" class="element-list"></div>
+
+  <div class="inspector-divider"></div>
+
+  <div class="section-head">
+    <span class="section-title">Export</span>
+    <span id="export-scope" class="section-badge">Full Scene</span>
   </div>
 
-  <div style="display:flex; gap:8px; margin-bottom:10px;">
-    <button class="btn" style="flex:1" onclick="focusObjectCenter()">Center Camera</button>
-    <button class="btn" style="flex:1" onclick="flipCameraRoll()">Flip Upright</button>
-  </div>
-
-  <dl class="kv">
-    <dt>Loaded Gaussians</dt><dd id="stat-splats">&ndash;</dd>
-    <dt>Registered Cameras</dt><dd id="stat-cams">&ndash;</dd>
-    <dt>Metric Scale</dt><dd id="stat-scale">&ndash;</dd>
-    <dt>Frame Time</dt><dd id="stat-fps-splat">&ndash;</dd>
-  </dl>
-
-  <div class="dl-row">
-    <a id="dl-scene-ply" class="btn" href="#" download>Full <code>.ply</code></a>
-    <button id="dl-tree-splat-ply" class="btn primary" onclick="harvestAndDownload('splat_ply')">Save <code>splat.ply</code></button>
+  <div class="export-stack">
+    <button id="btn-exp-splat" class="btn btn-primary" onclick="exportAsset('splat_ply')">
+      Export Splat (.ply)
+    </button>
+    <div class="export-row">
+      <button id="btn-exp-glb" class="btn" onclick="exportAsset('mesh_glb')">Mesh (.glb)</button>
+      <button id="btn-exp-ply" class="btn" onclick="exportAsset('mesh_ply')">Mesh (.ply)</button>
+    </div>
   </div>
 </aside>
 
 <!-- ===================================================================== -->
-<!-- WINDOW 3: 3D MESH SHOWCASE & MESH HARVESTER                           -->
+<!-- BOTTOM FLOATING VIEWPORT PILL (STAGES 2 & 3)                          -->
 <!-- ===================================================================== -->
-<aside id="win-mesh" class="side-panel" hidden>
-  <h3>3. 3D Surface Mesh</h3>
-  <p class="desc">Tick any detected YOLO class on the right and/or adjust the 3D crop below to isolate and harvest that 3D mesh!</p>
+<div id="viewport-pill" class="viewport-pill" hidden>
+  <button class="pill-btn" onclick="stepView(-1)" title="Previous camera pose (&larr;)">&lsaquo;</button>
+  <span id="view-counter" class="pill-counter">1 / 1</span>
+  <button class="pill-btn" onclick="stepView(1)" title="Next camera pose (&rarr;)">&rsaquo;</button>
 
-  <label style="font-size:12px; color:var(--muted); display:block; margin-bottom:4px;">Mesh Source</label>
-  <div class="seg">
-    <button id="btn-mesh-full" class="active" onclick="setMeshVariant('full')">Full Scene (Live Filter)</button>
-    <button id="btn-mesh-tree" onclick="setMeshVariant('harvested')">Harvested Mesh</button>
+  <span class="pill-sep"></span>
+
+  <button class="pill-btn" onclick="centerOnSelection()" title="Center orbit on active scene or isolated element">Center</button>
+  <button class="pill-btn" onclick="flipCameraRoll()" title="Flip camera upright">Upright</button>
+
+  <span class="pill-sep"></span>
+
+  <!-- Contextual control: Splat Scale in Stage 2 -->
+  <div id="ctrl-splat-scale" class="scale-control">
+    <span>Scale</span>
+    <input id="rng-splat-scale" type="range" min="0.3" max="1.8" step="0.05" value="1.0"
+           oninput="splatScaleMult = parseFloat(this.value)">
   </div>
 
-  <label style="font-size:12px; color:var(--muted); display:block; margin-bottom:4px;">Surface Shading</label>
-  <div class="seg">
-    <button id="btn-shd-rgb" class="active" onclick="setMeshShading(0)">Vertex RGB</button>
-    <button id="btn-shd-clay" onclick="setMeshShading(1)">Shaded Geometry</button>
+  <!-- Contextual control: Surface Shading in Stage 3 -->
+  <div id="ctrl-mesh-shade" class="micro-seg" hidden>
+    <button id="btn-shd-rgb" class="pill-btn active" onclick="setMeshShading(0)">Color</button>
+    <button id="btn-shd-clay" class="pill-btn" onclick="setMeshShading(1)">Shaded</button>
   </div>
-
-  <label style="display:flex; align-items:center; gap:7px; font-size:12.5px; font-weight:600; margin-bottom:8px; cursor:pointer;">
-    <input id="chk-mesh-use-crop" type="checkbox" onchange="toggleSpatialCropBothTabs(this.checked)">
-    <span>Also apply Manual 3D Spatial Crop Box</span>
-  </label>
-
-  <details class="crop-box">
-    <summary>Custom 3D Crop Position &amp; Size (meters)</summary>
-    <div style="margin-top:9px;">
-      <div class="field">
-        <label><span>Center X Offset</span><span id="lbl-m-cx">0.0 m</span></label>
-        <input id="rng-m-cx" type="range" min="-20.0" max="20.0" step="0.2" value="0.0" oninput="syncCropFromMeshTab()">
-      </div>
-      <div class="field">
-        <label><span>Center Y Offset</span><span id="lbl-m-cy">0.0 m</span></label>
-        <input id="rng-m-cy" type="range" min="-20.0" max="20.0" step="0.2" value="0.0" oninput="syncCropFromMeshTab()">
-      </div>
-      <div class="field">
-        <label><span>Center Z Offset (Elevation)</span><span id="lbl-m-cz">0.0 m</span></label>
-        <input id="rng-m-cz" type="range" min="-10.0" max="10.0" step="0.2" value="0.0" oninput="syncCropFromMeshTab()">
-      </div>
-      <div class="field">
-        <label><span>Cylinder Radius</span><span id="lbl-m-rad">4.5 m</span></label>
-        <input id="rng-m-rad" type="range" min="0.5" max="25.0" step="0.1" value="4.5" oninput="syncCropFromMeshTab()">
-      </div>
-      <div class="field">
-        <label><span>Floor / Ceiling Height</span><span id="lbl-m-hbounds">-3.8 to 5.5 m</span></label>
-        <div style="display:flex; gap:6px;">
-          <input id="rng-m-hmin" type="range" min="-10.0" max="3.0" step="0.1" value="-3.8" oninput="syncCropFromMeshTab()">
-          <input id="rng-m-hmax" type="range" min="0.5" max="15.0" step="0.1" value="5.5" oninput="syncCropFromMeshTab()">
-        </div>
-      </div>
-      <button class="btn sm full" onclick="resetCropSliders()">Reset 3D Crop Center</button>
-    </div>
-  </details>
-
-  <div class="cam-stepper">
-    <button class="btn" onclick="stepView(-1)">&#9664;</button>
-    <span id="mesh-view-label">Camera 1 / 90</span>
-    <button class="btn" onclick="stepView(1)">&#9654;</button>
-  </div>
-
-  <dl class="kv">
-    <dt>Loaded Triangles</dt><dd id="stat-tris">&ndash;</dd>
-    <dt>Frame Time</dt><dd id="stat-fps-mesh">&ndash;</dd>
-  </dl>
-
-  <button id="btn-harvest-mesh" class="btn primary full" style="margin-bottom:8px;" onclick="runHarvestExport(true)">
-    Harvest Selected 3D Mesh
-  </button>
-  <div id="mesh-harvest-status" style="font-size:11.5px; color:#bef264; margin-bottom:6px;" hidden></div>
-
-  <div class="dl-row">
-    <button id="dl-tree-glb" class="btn primary" onclick="harvestAndDownload('mesh_glb')">Save <code>mesh.glb</code></button>
-    <button id="dl-tree-ply" class="btn" onclick="harvestAndDownload('mesh_ply')">Save <code>mesh.ply</code></button>
-    <a id="dl-full-glb" class="btn" href="#" download>Full Scene <code>.glb</code></a>
-    <a id="dl-full-ply" class="btn" href="#" download>Full Scene <code>.ply</code></a>
-  </div>
-</aside>
-
-<!-- ===================================================================== -->
-<!-- WINDOW 4: 3DGS & MESH ASSET HARVESTER                                 -->
-<!-- ===================================================================== -->
-<aside id="win-nurec" class="side-panel" hidden>
-  <h3 style="color:#d9f99d;">4. Asset Harvester</h3>
-  <p class="desc">
-    Isolate any object by <strong>checking a YOLO class on the right</strong> and/or customizing the <strong>3D Crop Volume</strong> below, then harvest &amp; export clean 3DGS (<code>.ply</code> + OpenUSD <code>.usda</code>) and 3D Mesh assets.
-  </p>
-
-  <div class="seg">
-    <button id="btn-prev-hide" class="active" onclick="setCropPreviewMode(2)">Isolate (Crop Rest Out)</button>
-    <button id="btn-prev-red" onclick="setCropPreviewMode(1)">Show Cropped in Red</button>
-  </div>
-
-  <label style="display:flex; align-items:center; gap:7px; font-size:12.5px; font-weight:600; margin-bottom:8px; cursor:pointer;">
-    <input id="chk-use-spatial" type="checkbox" onchange="toggleSpatialCropBothTabs(this.checked)">
-    <span>Also apply Manual 3D Spatial Crop Box</span>
-  </label>
-
-  <details class="crop-box">
-    <summary>Custom 3D Crop Position &amp; Size (meters)</summary>
-    <div style="margin-top:9px;">
-      <div class="field">
-        <label><span>Center X Offset</span><span id="lbl-cx">0.0 m</span></label>
-        <input id="rng-cx" type="range" min="-20.0" max="20.0" step="0.2" value="0.0" oninput="updateCropSliders()">
-      </div>
-      <div class="field">
-        <label><span>Center Y Offset</span><span id="lbl-cy">0.0 m</span></label>
-        <input id="rng-cy" type="range" min="-20.0" max="20.0" step="0.2" value="0.0" oninput="updateCropSliders()">
-      </div>
-      <div class="field">
-        <label><span>Center Z Offset (Elevation)</span><span id="lbl-cz">0.0 m</span></label>
-        <input id="rng-cz" type="range" min="-10.0" max="10.0" step="0.2" value="0.0" oninput="updateCropSliders()">
-      </div>
-      <div class="field">
-        <label><span>Cylinder Radius</span><span id="lbl-rad">4.5 m</span></label>
-        <input id="rng-rad" type="range" min="0.5" max="25.0" step="0.1" value="4.5" oninput="updateCropSliders()">
-      </div>
-      <div class="field">
-        <label><span>Floor / Ceiling Height</span><span id="lbl-hbounds">-3.8 to 5.5 m</span></label>
-        <div style="display:flex; gap:6px;">
-          <input id="rng-hmin" type="range" min="-10.0" max="3.0" step="0.1" value="-3.8" oninput="updateCropSliders()">
-          <input id="rng-hmax" type="range" min="0.5" max="15.0" step="0.1" value="5.5" oninput="updateCropSliders()">
-        </div>
-      </div>
-      <div class="field" style="margin-bottom:4px;">
-        <label><span>Floater Min Opacity</span><span id="lbl-opac">0.05</span></label>
-        <input id="rng-opac" type="range" min="0.0" max="0.5" step="0.01" value="0.05" oninput="updateCropSliders()">
-      </div>
-      <button class="btn sm full" onclick="resetCropSliders()">Reset 3D Crop Center</button>
-    </div>
-  </details>
-
-  <div class="field">
-    <label><span>NuRec Harmonizer Mode (CUDA GPU)</span></label>
-    <select id="sel-harm-mode">
-      <option value="temporal" selected>Temporal (--enable-harmonizer-temporal)</option>
-      <option value="stateless">Stateless (--enable-harmonizer)</option>
-      <option value="off">Disabled (Raw 3DGS Insertion)</option>
-    </select>
-  </div>
-
-  <button id="btn-harvest" class="btn nurec-btn full" onclick="runHarvestExport()">
-    Harvest Selected &amp; Export NuRec + Mesh
-  </button>
-
-  <div id="nurec-result" style="margin-top:10px; font-size:12px;">
-    <div class="dl-row">
-      <button id="dl-nurec-ply" class="btn nurec-btn" onclick="harvestAndDownload('nurec_ply')">NuRec <code>.ply</code></button>
-      <button id="dl-nurec-usda" class="btn" onclick="harvestAndDownload('nurec_usda')">Stage <code>.usda</code></button>
-    </div>
-    <div id="nurec-cmd" class="code-box">omni.nurec.render --scene host_world.usd --insert ./asset_nurec.usda --enable-harmonizer-temporal</div>
-  </div>
-</aside>
+</div>
 
 <script>
 // =========================================================================
-// State
+// Application State
 // =========================================================================
-let currentWindow = 1;
+let currentStage = 1; // 1 = Dataset, 2 = Gaussian Splat, 3 = 3D Mesh
 let currentRun = null;
 let runsMap = {};
-let computeMode = 'notebook_wgpu';
-let splatVariant = 'full';
-let meshVariant = 'full';
 let meshShading = 0;
 let splatScaleMult = 1.0;
-let cropPreviewMode = 2; // 2 = isolate & crop rest out (default!), 1 = tint cropped in red
-let useSpatialCrop = false;
-let meshApplySpatialCrop = false;
-let cropParams = { cxM: 0.0, cyM: 0.0, czM: 0.0, radM: 4.5, hMinM: -3.8, hMaxM: 5.5, minOpac: 0.05 };
-let sceneMeta = {
-  lookAt: [0.28, -0.04, 2.47],
-  up: [-0.20, -0.96, -0.21],
-  axX: [0.98, -0.19, -0.04],
-  axY: [0.08, 0.21, -0.97],
-  mpu: 4.7864
-};
+let sceneMeta = { lookAt: [0, 0, 0], up: [0, -1, 0], mpu: 1.0 };
 
-// Semantic YOLO state
-let detectedClasses = [];        // [{id, bit, name, color, num_gaussians, centroid}, ...]
-let selectedClassIds = new Set(); // empty = ALL classes active (0xffffffffu)
-let harvestDirty = true;         // true whenever selection/crop changed since last harvest
-let lastHarvestResult = null;
-let splatRawBuffer = null;       // ArrayBuffer of full.splat so we can re-tag class bits without re-downloading
-let splatLabelsU8 = null;        // Uint8Array(nSplats)
-let meshLabelsU8 = null;         // Uint8Array(nMeshVerts)
-let splatPositionsCopy = null;   // Float32Array(nSplats * 3) for synchronous behind-the-scenes screenshot sorting
+// YOLO Semantic Isolation State
+let detectedClasses = [];
+let selectedClassIds = new Set(); // empty = All Elements
+let exportDirty = true;
+let lastExportResult = null;
+let splatRawBuffer = null;
+let splatLabelsU8 = null;
+let meshLabelsU8 = null;
 let yoloScanInProgress = false;
 
-const loadingEl = document.getElementById('gl-loading');
-function setLoading(msg) {
-  if (!msg) loadingEl.hidden = true;
-  else { loadingEl.textContent = msg; loadingEl.hidden = false; }
+const toastEl = document.getElementById('toast-pill');
+function setToast(msg) {
+  if (!msg) toastEl.hidden = true;
+  else { toastEl.textContent = msg; toastEl.hidden = false; }
+}
+
+function titleCase(s) {
+  return String(s || '').replace(/\b\w/g, c => c.toUpperCase());
 }
 
 function getActiveClassBitmask() {
@@ -666,79 +853,116 @@ function getActiveClassBitmask() {
   return mask >>> 0;
 }
 
-function getWorldCropCenter() {
-  const mpu = sceneMeta.mpu || 1.0;
-  const c = sceneMeta.lookAt, x = sceneMeta.axX, y = sceneMeta.axY, z = sceneMeta.up;
-  return [
-    c[0] + (cropParams.cxM * x[0] + cropParams.cyM * y[0] + cropParams.czM * z[0]) / mpu,
-    c[1] + (cropParams.cxM * x[1] + cropParams.cyM * y[1] + cropParams.czM * z[1]) / mpu,
-    c[2] + (cropParams.cxM * x[2] + cropParams.cyM * y[2] + cropParams.czM * z[2]) / mpu,
-  ];
+function getSelectionSlug() {
+  if (selectedClassIds.size > 0) {
+    const names = detectedClasses
+      .filter(c => selectedClassIds.has(c.id))
+      .map(c => c.name.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, ''))
+      .filter(Boolean);
+    if (names.length > 0) return names.join('_');
+  }
+  return currentRun || 'scene';
 }
 
-function selectComputeMode(m) {
-  computeMode = m;
-  document.getElementById('mc-notebook').classList.toggle('selected', m === 'notebook_wgpu');
-  document.getElementById('mc-cuda').classList.toggle('selected', m === 'cuda_nurec');
-  document.getElementById('steps-input').value = m === 'cuda_nurec' ? 30000 : 10000;
-  document.getElementById('maxsize-input').value = m === 'cuda_nurec' ? 1600 : 1024;
+function updateExportUI() {
+  const scopeEl = document.getElementById('export-scope');
+  if (selectedClassIds.size === 0) {
+    scopeEl.textContent = 'Full Scene';
+  } else {
+    const names = detectedClasses.filter(c => selectedClassIds.has(c.id)).map(c => titleCase(c.name));
+    scopeEl.textContent = names.join(', ') || 'Isolated';
+  }
+
+  // Highlight primary export button matching current 3D view
+  const splatBtn = document.getElementById('btn-exp-splat');
+  const glbBtn = document.getElementById('btn-exp-glb');
+  splatBtn.classList.toggle('btn-primary', currentStage === 2);
+  glbBtn.classList.toggle('btn-primary', currentStage === 3);
 }
 
-// Upload handlers
+// =========================================================================
+// Stage 1: Dataset Upload & Folder Reconstruction
+// =========================================================================
 const fileInput = document.getElementById('file-input');
 const dropzone = document.getElementById('dropzone');
 let stagedFiles = [];
+
+function updateStagedFilesLabel() {
+  const lbl = document.getElementById('drop-label');
+  const sub = document.getElementById('drop-sub');
+  if (stagedFiles.length > 0) {
+    lbl.textContent = `${stagedFiles.length} file${stagedFiles.length === 1 ? '' : 's'} selected`;
+    sub.textContent = stagedFiles.slice(0, 3).map(f => f.name).join(', ') + (stagedFiles.length > 3 ? '…' : '');
+    const runInp = document.getElementById('run-name-input');
+    if (!runInp.value.trim()) {
+      const stem = stagedFiles[0].name.replace(/\.[^.]+$/, '').replace(/[^a-zA-Z0-9_\-]/g, '_');
+      runInp.value = stem || 'scene';
+    }
+  } else {
+    lbl.textContent = 'Drop images or video, or click to browse';
+    sub.textContent = 'JPG, PNG, MP4, MOV';
+  }
+}
+
 fileInput.addEventListener('change', () => {
   stagedFiles = Array.from(fileInput.files);
-  document.getElementById('drop-label').textContent = `${stagedFiles.length} file(s) selected for upload`;
+  updateStagedFilesLabel();
 });
 dropzone.addEventListener('dragover', (e) => { e.preventDefault(); dropzone.classList.add('dragover'); });
 dropzone.addEventListener('dragleave', () => dropzone.classList.remove('dragover'));
 dropzone.addEventListener('drop', (e) => {
-  e.preventDefault(); dropzone.classList.remove('dragover');
+  e.preventDefault();
+  dropzone.classList.remove('dragover');
   stagedFiles = Array.from(e.dataTransfer.files);
-  document.getElementById('drop-label').textContent = `${stagedFiles.length} file(s) staged for upload`;
+  updateStagedFilesLabel();
 });
 
-async function startFolderJob() {
-  const folder = document.getElementById('folder-input').value.trim();
-  const runId = document.getElementById('run-name-input').value.trim() || 'drone_run';
-  const mode = document.getElementById('cpu-force-check').checked ? 'cpu_only' : computeMode;
-  const res = await fetch('/api/reconstruct_folder', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      folder_path: folder, run_id: runId, compute_mode: mode,
-      steps: +document.getElementById('steps-input').value,
-      max_size: +document.getElementById('maxsize-input').value,
-      frame_stride: +document.getElementById('stride-input').value,
-      generate_mesh: document.getElementById('mesh-check').checked
-    })
-  });
-  const j = await res.json();
-  if (!j.ok) { alert('Error: ' + j.error); return; }
-  pollJob();
-}
+const STAGE_LABELS = {
+  preprocessing: 'Extracting media frames…',
+  sfm: 'Aligning camera poses…',
+  training: 'Training 3D Gaussian Splat…',
+  meshing: 'Generating 3D Surface Mesh…',
+  semantics: 'Isolating elements with YOLO…',
+  done: 'Complete'
+};
 
-async function startUploadJob() {
-  if (!stagedFiles.length) {
-    alert('Select or drop photos/videos first, or click "Run Folder".');
+async function startDatasetPipeline() {
+  const folder = document.getElementById('folder-input').value.trim();
+  const customName = document.getElementById('run-name-input').value.trim();
+  const btn = document.getElementById('btn-process');
+
+  if (stagedFiles.length === 0 && !folder) {
+    alert('Please drop images/video or enter a local folder path.');
     return;
   }
-  const fd = new FormData();
-  fd.append('run_id', document.getElementById('run-name-input').value.trim() || 'drone_upload');
-  fd.append('compute_mode', document.getElementById('cpu-force-check').checked ? 'cpu_only' : computeMode);
-  fd.append('steps', document.getElementById('steps-input').value);
-  fd.append('max_size', document.getElementById('maxsize-input').value);
-  fd.append('frame_stride', document.getElementById('stride-input').value);
-  fd.append('generate_mesh', String(document.getElementById('mesh-check').checked));
-  for (const f of stagedFiles) fd.append('files', f, f.name);
-  setLoading('Uploading media...');
-  const res = await fetch('/api/upload_and_reconstruct', { method: 'POST', body: fd });
-  setLoading(null);
-  const j = await res.json();
-  if (!j.ok) { alert('Upload failed: ' + j.error); return; }
-  pollJob();
+
+  btn.disabled = true;
+  try {
+    if (stagedFiles.length > 0) {
+      const fd = new FormData();
+      fd.append('run_id', customName || `scene_${Date.now()}`);
+      for (const f of stagedFiles) fd.append('files', f, f.name);
+      document.getElementById('job-panel').hidden = false;
+      document.getElementById('job-stage').textContent = 'Uploading dataset…';
+      const res = await fetch('/api/upload_and_reconstruct', { method: 'POST', body: fd });
+      const j = await res.json();
+      if (!j.ok) throw new Error(j.error);
+    } else {
+      const fallbackName = folder.split(/[\\/]/).filter(Boolean).pop() || 'scene';
+      const res = await fetch('/api/reconstruct_folder', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ folder_path: folder, run_id: customName || fallbackName })
+      });
+      const j = await res.json();
+      if (!j.ok) throw new Error(j.error);
+    }
+    document.getElementById('job-panel').hidden = false;
+    pollJob();
+  } catch (err) {
+    alert(err.message);
+    btn.disabled = false;
+  }
 }
 
 let jobTimer = null;
@@ -746,20 +970,35 @@ async function pollJob() {
   if (jobTimer) clearTimeout(jobTimer);
   const res = await fetch('/api/job');
   const st = await res.json();
-  document.getElementById('job-stage').textContent = st.error ? `error: ${st.error}` : `${st.stage} (${st.run_id || ''})`;
+  const panel = document.getElementById('job-panel');
+  panel.hidden = false;
+
+  if (st.error) {
+    document.getElementById('job-stage').textContent = `Error: ${st.error}`;
+    document.getElementById('btn-process').disabled = false;
+    return;
+  }
+
+  document.getElementById('job-stage').textContent = STAGE_LABELS[st.stage] || st.stage;
   document.getElementById('job-pct').textContent = `${st.progress_pct}%`;
   document.getElementById('job-bar').style.width = `${st.progress_pct}%`;
   if (st.logs && st.logs.length) {
-    const pre = document.getElementById('job-console');
-    pre.textContent = st.logs.join('\n');
-    pre.scrollTop = pre.scrollHeight;
+    document.getElementById('job-log').textContent = st.logs[st.logs.length - 1];
   }
-  if (st.active) jobTimer = setTimeout(pollJob, 1500);
-  else if (st.stage === 'done' && st.run_id) await refreshRuns(st.run_id);
+
+  if (st.active) {
+    jobTimer = setTimeout(pollJob, 1200);
+  } else {
+    document.getElementById('btn-process').disabled = false;
+    if (st.stage === 'done' && st.run_id) {
+      await refreshRuns(st.run_id);
+      await switchStage(2);
+    }
+  }
 }
 
 // =========================================================================
-// WebGL2 Engine: Splat + Mesh + Real-Time Semantic Bitmask + Custom 3D Crop
+// WebGL2 Renderer: 3D Gaussian Splat + 3D Mesh + Real-Time YOLO Bitmask
 // =========================================================================
 const canvas = document.getElementById('gl');
 const gl = canvas.getContext('webgl2', { antialias: false, premultipliedAlpha: true, alpha: true });
@@ -787,19 +1026,28 @@ function setView(i) {
   const v = views[viewIndex];
   cam.R = v.rotation.flat();
   cam.C = v.center.slice();
-  const lbl = `Camera ${viewIndex + 1} / ${views.length}`;
-  document.getElementById('splat-view-label').textContent = lbl;
-  document.getElementById('mesh-view-label').textContent = lbl;
+  document.getElementById('view-counter').textContent = `${viewIndex + 1} / ${views.length}`;
   requestSort();
 }
 function stepView(delta) { setView(viewIndex + delta); }
 
-function focusObjectCenter() {
-  const T = getWorldCropCenter();
+function centerOnSelection() {
+  let target = sceneMeta.lookAt;
+  if (selectedClassIds.size > 0) {
+    const picked = detectedClasses.filter(c => selectedClassIds.has(c.id));
+    if (picked.length > 0) {
+      target = [
+        picked.reduce((s, c) => s + c.centroid[0], 0) / picked.length,
+        picked.reduce((s, c) => s + c.centroid[1], 0) / picked.length,
+        picked.reduce((s, c) => s + c.centroid[2], 0) / picked.length,
+      ];
+    }
+  }
   const f = transpose3(cam.R);
-  cam.C = [T[0] - f[2]*cam.dist, T[1] - f[5]*cam.dist, T[2] - f[8]*cam.dist];
+  cam.C = [target[0] - f[2]*cam.dist, target[1] - f[5]*cam.dist, target[2] - f[8]*cam.dist];
   requestSort();
 }
+
 function flipCameraRoll() {
   cam.R = mat3mul(rotAxis([0, 0, 1], Math.PI), cam.R);
   requestSort();
@@ -821,17 +1069,12 @@ function moveLocal(dx, dy, dz) {
   cam.C = [cam.C[0] + d[0], cam.C[1] + d[1], cam.C[2] + d[2]];
 }
 
-// Splat Vertex Shader: `cv.w` stores `(1u << class_id)` for 0-ms GPU semantic isolation!
 const splatVS = `#version 300 es
 precision highp float; precision highp int;
 uniform highp usampler2D u_tex;
 uniform mat3 u_R; uniform vec3 u_t; uniform vec2 u_focal; uniform vec2 u_viewport;
 uniform float u_scale_mult;
 uniform uint u_class_mask;
-uniform int u_filter_viz;   // 0=off, 1=tint excluded in red, 2=hide excluded
-uniform int u_use_spatial;  // 0 or 1
-uniform vec3 u_crop_center; uniform vec3 u_crop_up;
-uniform vec4 u_crop_bounds; // x=rad_units, y=hmin_units, z=hmax_units, w=min_opac
 in vec2 a_pos; in int a_index;
 out vec4 v_color; out vec2 v_pos;
 void main() {
@@ -841,25 +1084,12 @@ void main() {
   if (pc.z < 0.05) { gl_Position = vec4(0.0, 0.0, 2.0, 1.0); return; }
 
   uvec4 cv = texelFetch(u_tex, ivec2(((uint(a_index) & 0x3ffu) << 1) | 1u, uint(a_index) >> 10), 0);
+  if (u_class_mask != 0xffffffffu && (cv.w & u_class_mask) == 0u) {
+    gl_Position = vec4(0.0, 0.0, 2.0, 1.0);
+    return;
+  }
+
   vec4 col = vec4((c.w) & 0xffu, (c.w >> 8) & 0xffu, (c.w >> 16) & 0xffu, (c.w >> 24) & 0xffu) / 255.0;
-
-  bool excluded = false;
-  if (u_class_mask != 0xffffffffu) {
-    if ((cv.w & u_class_mask) == 0u) excluded = true;
-  }
-  if (!excluded && u_use_spatial == 1) {
-    vec3 rel = p - u_crop_center;
-    float h = dot(rel, u_crop_up);
-    float rad = length(rel - h * u_crop_up);
-    if (rad > u_crop_bounds.x || h < u_crop_bounds.y || h > u_crop_bounds.z || col.a < u_crop_bounds.w)
-      excluded = true;
-  }
-
-  if (excluded && u_filter_viz > 0) {
-    if (u_filter_viz == 2) { gl_Position = vec4(0.0, 0.0, 2.0, 1.0); return; }
-    col = vec4(0.92, 0.18, 0.25, col.a * 0.35);
-  }
-
   vec2 u1 = unpackHalf2x16(cv.x), u2 = unpackHalf2x16(cv.y), u3 = unpackHalf2x16(cv.z);
   float sm2 = u_scale_mult * u_scale_mult;
   mat3 S = sm2 * mat3(u1.x, u1.y, u2.x, u1.y, u2.y, u3.x, u2.x, u3.x, u3.y);
@@ -893,25 +1123,16 @@ void main() {
   o = vec4(B * v_color.rgb, B);
 }`;
 
-// Mesh Shader: also supports 0-ms YOLO class isolation (`a_cls`) & manual 3D spatial crop!
 const meshVS = `#version 300 es
 precision highp float; precision highp int;
 uniform mat3 u_R; uniform vec3 u_t; uniform vec2 u_focal; uniform vec2 u_viewport;
 uniform uint u_class_mask;
-uniform int u_use_spatial;
-uniform vec3 u_crop_center; uniform vec3 u_crop_up; uniform vec3 u_crop_bounds;
 in vec3 a_p; in vec3 a_n; in vec3 a_c; in uint a_cls;
 out vec3 v_c; out vec3 v_n; out vec3 v_view; flat out int v_drop;
 void main() {
   int drop = 0;
-  if (u_class_mask != 0xffffffffu) {
-    if (((1u << a_cls) & u_class_mask) == 0u) drop = 1;
-  }
-  if (drop == 0 && u_use_spatial == 1) {
-    vec3 rel = a_p - u_crop_center;
-    float h = dot(rel, u_crop_up);
-    float rad = length(rel - h * u_crop_up);
-    if (rad > u_crop_bounds.x || h < u_crop_bounds.y || h > u_crop_bounds.z) drop = 1;
+  if (u_class_mask != 0xffffffffu && ((1u << a_cls) & u_class_mask) == 0u) {
+    drop = 1;
   }
   v_drop = drop;
   vec3 pc = u_R * a_p + u_t;
@@ -930,8 +1151,8 @@ in vec3 v_c; in vec3 v_n; in vec3 v_view; flat in int v_drop; out vec4 o;
 void main() {
   if (v_drop == 1) discard;
   float l = abs(dot(normalize(v_n), v_view));
-  vec3 base = u_shaded == 1 ? vec3(0.76, 0.80, 0.78) : v_c;
-  float k = u_shaded == 1 ? (0.20 + 0.80 * l) : (0.62 + 0.38 * l);
+  vec3 base = u_shaded == 1 ? vec3(0.78, 0.79, 0.81) : v_c;
+  float k = u_shaded == 1 ? (0.22 + 0.78 * l) : (0.64 + 0.36 * l);
   o = vec4(base * k, 1.0);
 }`;
 
@@ -939,7 +1160,8 @@ function buildProgram(vs, fs) {
   const p = gl.createProgram();
   for (const [t, src] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) {
     const s = gl.createShader(t);
-    gl.shaderSource(s, src); gl.compileShader(s);
+    gl.shaderSource(s, src);
+    gl.compileShader(s);
     if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
     gl.attachShader(p, s);
   }
@@ -969,7 +1191,7 @@ gl.bindVertexArray(null);
 const splatTex = gl.createTexture();
 
 let splatCount = 0, sortedCount = 0;
-let loadedSplatKey = null;
+let loadedSplatRun = null;
 
 const f32Tmp = new Float32Array(1), u32Tmp = new Uint32Array(f32Tmp.buffer);
 function toHalf(v) {
@@ -978,28 +1200,6 @@ function toHalf(v) {
   if (exp <= 0) { if (exp < -10) return sign; mant = (mant | 0x800000) >> (1 - exp); return sign | (mant >> 13); }
   if (exp >= 31) return sign | 0x7c00;
   return sign | (exp << 10) | (mant >> 13);
-}
-
-// Synchronous counting sort helper (used for behind-the-scenes screenshot rendering!)
-function sortSplatsSync(pos, R, C) {
-  const n = pos.length / 3;
-  const r0 = R[6], r1 = R[7], r2 = R[8];
-  const tz = -(r0*C[0] + r1*C[1] + r2*C[2]);
-  const depth = new Int32Array(n);
-  let lo = 2147483647, hi = -2147483648;
-  for (let i = 0; i < n; i++) {
-    const q = ((r0*pos[3*i] + r1*pos[3*i+1] + r2*pos[3*i+2] + tz) * 4096) | 0;
-    depth[i] = q;
-    if (q < lo) lo = q; if (q > hi) hi = q;
-  }
-  const B = 65536, scale = (B - 1) / Math.max(hi - lo, 1);
-  const counts = new Uint32Array(B), key = new Uint32Array(n);
-  for (let i = 0; i < n; i++) { const k = ((depth[i] - lo) * scale) | 0; key[i] = k; counts[k]++; }
-  const starts = new Uint32Array(B);
-  for (let i = 1; i < B; i++) starts[i] = starts[i-1] + counts[i-1];
-  const order = new Int32Array(n);
-  for (let i = 0; i < n; i++) order[starts[key[i]]++] = i;
-  return order;
 }
 
 const workerSrc = `
@@ -1074,23 +1274,20 @@ function uploadSplatsBuffer(buf, labelsArr) {
     const cid = hasLabels ? labelsArr[i] : 0;
     data[8*i+7] = (1 << cid) >>> 0;
   }
-  splatPositionsCopy = new Float32Array(positions);
   gl.bindTexture(gl.TEXTURE_2D, splatTex);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32UI, w, h, 0, gl.RGBA_INTEGER, gl.UNSIGNED_INT, data);
   splatCount = n;
   sortWorker.postMessage({ positions }, [positions.buffer]);
-  document.getElementById('stat-splats').textContent = n.toLocaleString('en-US');
   requestSort();
 }
 
-// Mesh VAO + Semantic class buffer (`a_cls`)
 let meshVao = gl.createVertexArray();
 let meshClsBuf = gl.createBuffer();
 let meshVertCount = 0;
 let meshIndexCount = 0;
-let loadedMeshKey = null;
+let loadedMeshRun = null;
 
 function parseBinaryMeshPly(buf) {
   const bytes = new Uint8Array(buf);
@@ -1160,18 +1357,17 @@ function uploadMeshData(m, labelsArr) {
   gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, m.idx, gl.STATIC_DRAW);
   gl.bindVertexArray(null);
   meshIndexCount = m.idx.length;
-  document.getElementById('stat-tris').textContent = (meshIndexCount / 3).toLocaleString('en-US');
 }
 
 function refreshMeshLabelsOnGpu() {
-  if (!meshVertCount || loadedMeshKey !== `${currentRun}:full`) return;
+  if (!meshVertCount || loadedMeshRun !== currentRun) return;
   const clsArr = (meshLabelsU8 && meshLabelsU8.length === meshVertCount) ? meshLabelsU8 : new Uint8Array(meshVertCount);
   gl.bindBuffer(gl.ARRAY_BUFFER, meshClsBuf);
   gl.bufferData(gl.ARRAY_BUFFER, clsArr, gl.DYNAMIC_DRAW);
 }
 
 // =========================================================================
-// Dataset-Frame YOLO Detection & Checkbox Isolation (No 3DGS screenshots!)
+// Behind-the-Scenes YOLO Element Detection & Isolation
 // =========================================================================
 async function fetchSemanticLabelsForCurrentRun() {
   if (!currentRun) return false;
@@ -1180,16 +1376,18 @@ async function fetchSemanticLabelsForCurrentRun() {
   if (!meta.ready) return false;
 
   detectedClasses = meta.classes || [];
-  const sRes = await fetch(`/api/runs/${currentRun}/splat_labels.u8`);
+  const [sRes, mRes] = await Promise.all([
+    fetch(`/api/runs/${currentRun}/splat_labels.u8`),
+    fetch(`/api/runs/${currentRun}/mesh_labels.u8`)
+  ]);
   if (sRes.ok) splatLabelsU8 = new Uint8Array(await sRes.arrayBuffer());
-  const mRes = await fetch(`/api/runs/${currentRun}/mesh_labels.u8`);
   if (mRes.ok) meshLabelsU8 = new Uint8Array(await mRes.arrayBuffer());
 
-  if (splatRawBuffer && loadedSplatKey === `${currentRun}:full`) {
+  if (splatRawBuffer && loadedSplatRun === currentRun) {
     uploadSplatsBuffer(splatRawBuffer, splatLabelsU8);
   }
   refreshMeshLabelsOnGpu();
-  renderYoloCheckboxes(meta);
+  renderElementList();
   return true;
 }
 
@@ -1197,354 +1395,282 @@ async function runDatasetYoloScan() {
   if (!currentRun || yoloScanInProgress) return;
   yoloScanInProgress = true;
   const statusEl = document.getElementById('yolo-status');
-  const btn = document.getElementById('btn-rescan-yolo');
+  const btn = document.getElementById('btn-rescan');
   btn.disabled = true;
+  statusEl.hidden = false;
+  statusEl.textContent = 'Analyzing dataset with YOLO…';
   try {
-    statusEl.textContent = 'Running YOLO on 10 sampled dataset frames...';
+    const promptVal = document.getElementById('inp-yolo-prompt').value.trim();
     const res = await fetch('/api/yolo_detect_dataset', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         run_id: currentRun,
         num_frames: 10,
-        custom_prompt: document.getElementById('inp-yolo-prompt').value.trim()
+        custom_prompt: promptVal
       })
     });
     const j = await res.json();
     if (!j.ok) throw new Error(j.error);
     selectedClassIds.clear();
+    exportDirty = true;
     await fetchSemanticLabelsForCurrentRun();
-    statusEl.textContent = `Detected ${detectedClasses.length} classes from ${j.frames_scanned} dataset frames (${j.elapsed_s}s)`;
+    statusEl.hidden = true;
   } catch (err) {
-    statusEl.textContent = 'YOLO error: ' + err.message;
+    statusEl.textContent = 'Analysis unavailable: ' + err.message;
   } finally {
     yoloScanInProgress = false;
     btn.disabled = false;
   }
 }
 
-function getSelectionSlug() {
-  if (selectedClassIds.size > 0) {
-    const names = detectedClasses
-      .filter(c => selectedClassIds.has(c.id))
-      .map(c => c.name.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, ''))
-      .filter(Boolean);
-    if (names.length > 0) return names.join('_');
-  }
-  return (useSpatialCrop || meshApplySpatialCrop) ? 'cropped' : 'scene';
-}
+const CHECK_SVG = `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>`;
 
-function updateDynamicButtonNames() {
-  const slug = getSelectionSlug();
-  const glbBtn = document.getElementById('dl-tree-glb');
-  const plyBtn = document.getElementById('dl-tree-ply');
-  const spBtn  = document.getElementById('dl-tree-splat-ply');
-  const nrPly  = document.getElementById('dl-nurec-ply');
-  const nrUsd  = document.getElementById('dl-nurec-usda');
-  if (glbBtn) glbBtn.innerHTML = `Save <code>${slug}_mesh.glb</code>`;
-  if (plyBtn) plyBtn.innerHTML = `Save <code>${slug}_mesh.ply</code>`;
-  if (spBtn)  spBtn.innerHTML  = `Save <code>${slug}_splat.ply</code>`;
-  if (nrPly)  nrPly.innerHTML  = `Save <code>${slug}_nurec.ply</code>`;
-  if (nrUsd)  nrUsd.innerHTML  = `Save <code>${slug}_nurec.usda</code>`;
-}
+function renderElementList() {
+  const list = document.getElementById('element-list');
+  list.innerHTML = '';
+  updateExportUI();
 
-function toggleSpatialCropBothTabs(checked) {
-  useSpatialCrop = checked;
-  meshApplySpatialCrop = checked;
-  harvestDirty = true;
-  document.getElementById('chk-use-spatial').checked = checked;
-  document.getElementById('chk-mesh-use-crop').checked = checked;
-  updateDynamicButtonNames();
-}
+  // "All Elements" row
+  const allActive = selectedClassIds.size === 0;
+  const allBtn = document.createElement('button');
+  allBtn.className = 'el-row' + (allActive ? ' selected' : '');
+  allBtn.innerHTML = `
+    <span class="el-left">
+      <span class="el-dot" style="background: ${allActive ? '#0a84ff' : 'rgba(255,255,255,0.28)'}"></span>
+      <span class="el-name">All Elements</span>
+    </span>
+    <span class="el-right">${allActive ? CHECK_SVG : ''}</span>
+  `;
+  allBtn.onclick = () => {
+    selectedClassIds.clear();
+    exportDirty = true;
+    renderElementList();
+  };
+  list.appendChild(allBtn);
 
-function renderYoloCheckboxes(meta) {
-  const box = document.getElementById('yolo-class-list');
-  box.innerHTML = '';
-  updateDynamicButtonNames();
-  if (!detectedClasses.length) {
-    box.innerHTML = '<div style="font-size:12px; color:var(--muted);">No cached detections yet. Click Rescan above to run YOLO on dataset frames.</div>';
-    document.getElementById('btn-snap-crop').hidden = true;
-    return;
-  }
   for (const cls of detectedClasses) {
-    const isChecked = selectedClassIds.has(cls.id);
-    const row = document.createElement('label');
-    row.className = 'cls-item' + (isChecked ? ' checked' : '');
+    const isSelected = selectedClassIds.has(cls.id);
+    const row = document.createElement('button');
+    row.className = 'el-row' + (isSelected ? ' selected' : '');
+    const countLabel = cls.num_gaussians >= 1000
+      ? `${(cls.num_gaussians / 1000).toFixed(1)}k`
+      : `${cls.num_gaussians}`;
     row.innerHTML = `
-      <span class="cls-left">
-        <input type="checkbox" ${isChecked ? 'checked' : ''} style="accent-color:${cls.color}; cursor:pointer;">
-        <span class="cls-swatch" style="background:${cls.color}"></span>
-        <span>${cls.name}</span>
+      <span class="el-left">
+        <span class="el-dot" style="background: ${cls.color}"></span>
+        <span class="el-name">${titleCase(cls.name)}</span>
       </span>
-      <span class="cls-count">${(cls.num_gaussians / 1000).toFixed(1)}k</span>
+      <span class="el-right">${isSelected ? CHECK_SVG : countLabel}</span>
     `;
-    row.querySelector('input').addEventListener('change', (e) => {
-      if (e.target.checked) selectedClassIds.add(cls.id);
-      else selectedClassIds.delete(cls.id);
-      harvestDirty = true;
-      if (selectedClassIds.size > 0) {
-        if (currentWindow === 2 && splatVariant !== 'full') setSplatVariant('full');
-        if (currentWindow === 3 && meshVariant !== 'full') setMeshVariant('full');
-      }
-      renderYoloCheckboxes(meta);
-    });
-    box.appendChild(row);
+    row.onclick = () => {
+      if (selectedClassIds.has(cls.id)) selectedClassIds.delete(cls.id);
+      else selectedClassIds.add(cls.id);
+      exportDirty = true;
+      renderElementList();
+    };
+    list.appendChild(row);
   }
-  document.getElementById('btn-snap-crop').hidden = (selectedClassIds.size === 0);
-}
-
-function clearClassSelection() {
-  selectedClassIds.clear();
-  harvestDirty = true;
-  renderYoloCheckboxes({});
-}
-
-function snapCropToSelectedClasses() {
-  if (!selectedClassIds.size) return;
-  const picked = detectedClasses.filter(c => selectedClassIds.has(c.id));
-  if (!picked.length) return;
-  const cx = picked.reduce((s, c) => s + c.centroid[0], 0) / picked.length;
-  const cy = picked.reduce((s, c) => s + c.centroid[1], 0) / picked.length;
-  const cz = picked.reduce((s, c) => s + c.centroid[2], 0) / picked.length;
-  const rel = [cx - sceneMeta.lookAt[0], cy - sceneMeta.lookAt[1], cz - sceneMeta.lookAt[2]];
-  const dot = (a, b) => a[0]*b[0] + a[1]*b[1] + a[2]*b[2];
-  const mpu = sceneMeta.mpu || 1.0;
-  cropParams.cxM = Math.max(-20, Math.min(20, dot(rel, sceneMeta.axX) * mpu));
-  cropParams.cyM = Math.max(-20, Math.min(20, dot(rel, sceneMeta.axY) * mpu));
-  cropParams.czM = Math.max(-10, Math.min(10, dot(rel, sceneMeta.up) * mpu));
-  document.getElementById('rng-cx').value = cropParams.cxM.toFixed(1);
-  document.getElementById('rng-cy').value = cropParams.cyM.toFixed(1);
-  document.getElementById('rng-cz').value = cropParams.czM.toFixed(1);
-  updateCropSliders();
-  const T = [cx, cy, cz];
-  const f = transpose3(cam.R);
-  cam.C = [T[0] - f[2]*cam.dist, T[1] - f[5]*cam.dist, T[2] - f[8]*cam.dist];
-  requestSort();
 }
 
 // =========================================================================
-// Scene Loading & Controls
+// Export 3D Gaussian Splat (.ply) & 3D Mesh (.glb / .ply)
 // =========================================================================
-async function ensureSplatLoaded(variant) {
-  if (!currentRun) return;
-  const key = `${currentRun}:${variant}`;
-  if (loadedSplatKey === key) return;
-  setLoading(`Loading ${variant} 3D Gaussian Splat...`);
-  const endpoint = variant === 'harvested' ? 'harvested.splat' : 'full.splat';
-  const res = await fetch(`/api/runs/${currentRun}/${endpoint}`);
-  const buf = await res.arrayBuffer();
-  if (variant === 'full') splatRawBuffer = buf;
-  uploadSplatsBuffer(buf, variant === 'full' ? splatLabelsU8 : null);
-  loadedSplatKey = key;
-  setLoading(null);
-}
-
-async function ensureMeshLoaded(variant) {
-  if (!currentRun) return;
-  const key = `${currentRun}:${variant}`;
-  if (loadedMeshKey === key) return;
-  const fname = variant === 'harvested' ? 'harvested_mesh.ply' : 'mesh.ply';
-  setLoading(`Loading 3D Mesh (${fname})...`);
-  const res = await fetch(`/api/runs/${currentRun}/${fname}`);
-  if (!res.ok) { setLoading(`Mesh not found (${fname})`); return; }
-  const buf = await res.arrayBuffer();
-  uploadMeshData(parseBinaryMeshPly(buf), variant === 'full' ? meshLabelsU8 : null);
-  loadedMeshKey = key;
-  setLoading(null);
-}
-
-async function setSplatVariant(v) {
-  splatVariant = v;
-  document.getElementById('btn-splat-full').classList.toggle('active', v === 'full');
-  document.getElementById('btn-splat-tree').classList.toggle('active', v === 'harvested');
-  await ensureSplatLoaded(v);
-}
-
-async function setMeshVariant(v) {
-  meshVariant = v;
-  document.getElementById('btn-mesh-full').classList.toggle('active', v === 'full');
-  document.getElementById('btn-mesh-tree').classList.toggle('active', v === 'harvested');
-  await ensureMeshLoaded(v);
-}
-
-function setMeshShading(s) {
-  meshShading = s;
-  document.getElementById('btn-shd-rgb').classList.toggle('active', s === 0);
-  document.getElementById('btn-shd-clay').classList.toggle('active', s === 1);
-}
-
-function setCropPreviewMode(m) {
-  cropPreviewMode = m;
-  document.getElementById('btn-prev-red').classList.toggle('active', m === 1);
-  document.getElementById('btn-prev-hide').classList.toggle('active', m === 2);
-}
-
-function applyCropLabelsAndSync() {
-  document.getElementById('lbl-cx').textContent = cropParams.cxM.toFixed(1) + ' m';
-  document.getElementById('lbl-cy').textContent = cropParams.cyM.toFixed(1) + ' m';
-  document.getElementById('lbl-cz').textContent = cropParams.czM.toFixed(1) + ' m';
-  document.getElementById('lbl-rad').textContent = cropParams.radM.toFixed(1) + ' m';
-  document.getElementById('lbl-hbounds').textContent = `${cropParams.hMinM.toFixed(1)} to ${cropParams.hMaxM.toFixed(1)} m`;
-  document.getElementById('lbl-opac').textContent = cropParams.minOpac.toFixed(2);
-
-  document.getElementById('lbl-m-cx').textContent = cropParams.cxM.toFixed(1) + ' m';
-  document.getElementById('lbl-m-cy').textContent = cropParams.cyM.toFixed(1) + ' m';
-  document.getElementById('lbl-m-cz').textContent = cropParams.czM.toFixed(1) + ' m';
-  document.getElementById('lbl-m-rad').textContent = cropParams.radM.toFixed(1) + ' m';
-  document.getElementById('lbl-m-hbounds').textContent = `${cropParams.hMinM.toFixed(1)} to ${cropParams.hMaxM.toFixed(1)} m`;
-}
-
-function updateCropSliders() {
-  cropParams.cxM   = parseFloat(document.getElementById('rng-cx').value);
-  cropParams.cyM   = parseFloat(document.getElementById('rng-cy').value);
-  cropParams.czM   = parseFloat(document.getElementById('rng-cz').value);
-  cropParams.radM  = parseFloat(document.getElementById('rng-rad').value);
-  cropParams.hMinM = parseFloat(document.getElementById('rng-hmin').value);
-  cropParams.hMaxM = parseFloat(document.getElementById('rng-hmax').value);
-  cropParams.minOpac = parseFloat(document.getElementById('rng-opac').value);
-  document.getElementById('rng-m-cx').value = cropParams.cxM;
-  document.getElementById('rng-m-cy').value = cropParams.cyM;
-  document.getElementById('rng-m-cz').value = cropParams.czM;
-  document.getElementById('rng-m-rad').value = cropParams.radM;
-  document.getElementById('rng-m-hmin').value = cropParams.hMinM;
-  document.getElementById('rng-m-hmax').value = cropParams.hMaxM;
-  harvestDirty = true;
-  applyCropLabelsAndSync();
-}
-
-function syncCropFromMeshTab() {
-  cropParams.cxM   = parseFloat(document.getElementById('rng-m-cx').value);
-  cropParams.cyM   = parseFloat(document.getElementById('rng-m-cy').value);
-  cropParams.czM   = parseFloat(document.getElementById('rng-m-cz').value);
-  cropParams.radM  = parseFloat(document.getElementById('rng-m-rad').value);
-  cropParams.hMinM = parseFloat(document.getElementById('rng-m-hmin').value);
-  cropParams.hMaxM = parseFloat(document.getElementById('rng-m-hmax').value);
-  document.getElementById('rng-cx').value = cropParams.cxM;
-  document.getElementById('rng-cy').value = cropParams.cyM;
-  document.getElementById('rng-cz').value = cropParams.czM;
-  document.getElementById('rng-rad').value = cropParams.radM;
-  document.getElementById('rng-hmin').value = cropParams.hMinM;
-  document.getElementById('rng-hmax').value = cropParams.hMaxM;
-  harvestDirty = true;
-  applyCropLabelsAndSync();
-}
-
-function resetCropSliders() {
-  document.getElementById('rng-cx').value = 0;
-  document.getElementById('rng-cy').value = 0;
-  document.getElementById('rng-cz').value = 0;
-  updateCropSliders();
-}
-
-async function runHarvestExport(fromMeshTab = false) {
-  if (!currentRun) return null;
-  const btn4 = document.getElementById('btn-harvest');
-  const btn3 = document.getElementById('btn-harvest-mesh');
-  const mStat = document.getElementById('mesh-harvest-status');
-  const slug = getSelectionSlug();
-  btn4.disabled = true; btn4.textContent = 'Harvesting NuRec 3DGS & 3D Mesh...';
-  btn3.disabled = true; btn3.textContent = 'Harvesting Selected 3D Mesh...';
-  try {
-    const res = await fetch('/api/harvest', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        run_id: currentRun,
-        asset_slug: slug,
-        selected_class_ids: Array.from(selectedClassIds),
-        use_spatial_crop: (useSpatialCrop || meshApplySpatialCrop),
-        center_offset_m: [cropParams.cxM, cropParams.cyM, cropParams.czM],
-        radius_m: cropParams.radM,
-        h_min_m: cropParams.hMinM,
-        h_max_m: cropParams.hMaxM,
-        min_opacity: cropParams.minOpac,
-        harmonizer_mode: document.getElementById('sel-harm-mode').value
-      })
-    });
-    const j = await res.json();
-    if (!j.ok) throw new Error(j.error);
-    harvestDirty = false;
-    lastHarvestResult = j;
-    loadedSplatKey = (loadedSplatKey === `${currentRun}:harvested`) ? null : loadedSplatKey;
-    loadedMeshKey  = (loadedMeshKey === `${currentRun}:harvested`) ? null : loadedMeshKey;
-
-    document.getElementById('nurec-cmd').textContent =
-      `Exported ${j.kept_gaussians.toLocaleString()} Gaussians (${j.nurec_ply_name}) & ${(j.kept_mesh_triangles||0).toLocaleString()} mesh tris (${j.mesh_glb_name})!\n$ ${j.config.nurec_harmonizer.sample_command}`;
-    mStat.hidden = false;
-    mStat.textContent = `Harvested ${(j.kept_mesh_triangles||0).toLocaleString()} triangles → ${j.mesh_glb_name} / ${j.mesh_ply_name}`;
-
-    // If user clicked Harvest directly inside Tab 3 while viewing 'harvested', reload it live!
-    if (fromMeshTab && meshVariant === 'harvested') {
-      await ensureMeshLoaded('harvested');
-    }
-    return j;
-  } catch (err) {
-    alert('Harvest failed: ' + err.message);
-    return null;
-  } finally {
-    btn4.disabled = false; btn4.textContent = 'Harvest Selected & Export NuRec + Mesh';
-    btn3.disabled = false; btn3.textContent = 'Harvest Selected 3D Mesh';
-  }
-}
-
-async function harvestAndDownload(kind) {
-  if (!currentRun) return;
-  let j = lastHarvestResult;
-  if (harvestDirty || !j) {
-    j = await runHarvestExport(currentWindow === 3);
-    if (!j) return;
-  }
-  const slug = j.slug || getSelectionSlug();
-  const base = `/api/runs/${currentRun}`;
-  let url = '';
-  let dlName = '';
-  if (kind === 'mesh_glb') {
-    dlName = `${slug}_mesh.glb`;
-    url = `${base}/harvested_mesh.glb?download=1&filename=${encodeURIComponent(dlName)}`;
-  } else if (kind === 'mesh_ply') {
-    dlName = `${slug}_mesh.ply`;
-    url = `${base}/harvested_mesh.ply?download=1&filename=${encodeURIComponent(dlName)}`;
-  } else if (kind === 'splat_ply') {
-    dlName = `${slug}_splat.ply`;
-    url = `${base}/harvested_scene.ply?download=1&filename=${encodeURIComponent(dlName)}`;
-  } else if (kind === 'nurec_ply') {
-    dlName = `${slug}_nurec_3dgs.ply`;
-    url = `${base}/asset_harvested_3dgs.ply?download=1&filename=${encodeURIComponent(dlName)}`;
-  } else if (kind === 'nurec_usda') {
-    dlName = `${slug}_nurec.usda`;
-    url = `${base}/asset_nurec.usda?download=1&filename=${encodeURIComponent(dlName)}`;
-  }
+function triggerBrowserDownload(url, filename) {
   const a = document.createElement('a');
   a.href = url;
-  a.download = dlName;
+  a.download = filename;
   document.body.appendChild(a);
   a.click();
   a.remove();
 }
 
-async function switchWindow(w) {
-  currentWindow = w;
-  for (let i = 1; i <= 4; i++) document.getElementById(`tab-${i}`).classList.toggle('active', i === w);
-  document.getElementById('win-upload').hidden = (w !== 1);
-  document.getElementById('win-splat').hidden  = (w !== 2);
-  document.getElementById('win-mesh').hidden   = (w !== 3);
-  document.getElementById('win-nurec').hidden  = (w !== 4);
-  document.getElementById('yolo-dock').hidden  = (w === 1);
-  document.getElementById('gl-hint').hidden    = (w === 1);
+async function exportAsset(kind) {
+  if (!currentRun) return;
+  const base = `/api/runs/${currentRun}`;
 
-  if (w === 2) await ensureSplatLoaded(splatVariant);
-  if (w === 3) await ensureMeshLoaded(meshVariant);
-  if (w === 4) await ensureSplatLoaded('full');
+  // Full Scene fast path
+  if (selectedClassIds.size === 0) {
+    if (kind === 'splat_ply') {
+      triggerBrowserDownload(`${base}/scene.ply?download=1&filename=${encodeURIComponent(currentRun + '_splat.ply')}`, `${currentRun}_splat.ply`);
+    } else if (kind === 'mesh_glb') {
+      setToast('Preparing Mesh (.glb)…');
+      triggerBrowserDownload(`${base}/mesh.glb?download=1&filename=${encodeURIComponent(currentRun + '_mesh.glb')}`, `${currentRun}_mesh.glb`);
+      setTimeout(() => setToast(null), 900);
+    } else if (kind === 'mesh_ply') {
+      triggerBrowserDownload(`${base}/mesh.ply?download=1&filename=${encodeURIComponent(currentRun + '_mesh.ply')}`, `${currentRun}_mesh.ply`);
+    }
+    return;
+  }
 
-  // Automatically trigger dataset-frame YOLO scan once if a brand-new scene hasn't been scanned yet
-  if (w !== 1 && detectedClasses.length === 0 && !yoloScanInProgress) {
+  // Isolated YOLO Elements export
+  const slug = getSelectionSlug();
+  if (exportDirty || !lastExportResult) {
+    setToast('Exporting isolated element…');
+    try {
+      const res = await fetch('/api/export', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          run_id: currentRun,
+          asset_slug: slug,
+          selected_class_ids: Array.from(selectedClassIds)
+        })
+      });
+      const j = await res.json();
+      if (!j.ok) throw new Error(j.error);
+      lastExportResult = j;
+      exportDirty = false;
+    } catch (err) {
+      setToast(null);
+      alert('Export failed: ' + err.message);
+      return;
+    }
+    setToast(null);
+  }
+
+  const outSlug = (lastExportResult && lastExportResult.slug) || slug;
+  if (kind === 'splat_ply') {
+    const fn = `${outSlug}_splat.ply`;
+    triggerBrowserDownload(`${base}/harvested_scene.ply?download=1&filename=${encodeURIComponent(fn)}`, fn);
+  } else if (kind === 'mesh_glb') {
+    const fn = `${outSlug}_mesh.glb`;
+    triggerBrowserDownload(`${base}/harvested_mesh.glb?download=1&filename=${encodeURIComponent(fn)}`, fn);
+  } else if (kind === 'mesh_ply') {
+    const fn = `${outSlug}_mesh.ply`;
+    triggerBrowserDownload(`${base}/harvested_mesh.ply?download=1&filename=${encodeURIComponent(fn)}`, fn);
+  }
+}
+
+// =========================================================================
+// Scene Loading & Stage Navigation
+// =========================================================================
+async function ensureSplatLoaded() {
+  if (!currentRun || loadedSplatRun === currentRun) return;
+  setToast('Loading Gaussian Splat…');
+  const res = await fetch(`/api/runs/${currentRun}/full.splat`);
+  const buf = await res.arrayBuffer();
+  splatRawBuffer = buf;
+  uploadSplatsBuffer(buf, splatLabelsU8);
+  loadedSplatRun = currentRun;
+  setToast(null);
+}
+
+async function ensureMeshLoaded() {
+  if (!currentRun || loadedMeshRun === currentRun) return;
+  setToast('Loading 3D Mesh…');
+  const res = await fetch(`/api/runs/${currentRun}/mesh.ply`);
+  if (!res.ok) { setToast('3D Mesh unavailable for this scene'); setTimeout(() => setToast(null), 1500); return; }
+  const buf = await res.arrayBuffer();
+  uploadMeshData(parseBinaryMeshPly(buf), meshLabelsU8);
+  loadedMeshRun = currentRun;
+  setToast(null);
+}
+
+function setMeshShading(mode) {
+  meshShading = mode;
+  document.getElementById('btn-shd-rgb').classList.toggle('active', mode === 0);
+  document.getElementById('btn-shd-clay').classList.toggle('active', mode === 1);
+}
+
+async function switchStage(stage) {
+  currentStage = stage;
+  for (let i = 1; i <= 3; i++) {
+    document.getElementById(`tab-${i}`).classList.toggle('active', i === stage);
+  }
+  const in3D = stage !== 1;
+  document.getElementById('view-dataset').hidden = in3D;
+  document.getElementById('inspector').hidden = !in3D;
+  document.getElementById('viewport-pill').hidden = !in3D;
+  document.getElementById('ctrl-splat-scale').hidden = (stage !== 2);
+  document.getElementById('ctrl-mesh-shade').hidden = (stage !== 3);
+  updateExportUI();
+
+  if (stage === 2) await ensureSplatLoaded();
+  if (stage === 3) await ensureMeshLoaded();
+
+  if (in3D && detectedClasses.length === 0 && !yoloScanInProgress) {
     runDatasetYoloScan();
   }
 }
 
-// Input listeners
+async function loadSceneRun(runId) {
+  currentRun = runId;
+  loadedSplatRun = null;
+  loadedMeshRun = null;
+  splatRawBuffer = null;
+  splatLabelsU8 = null;
+  meshLabelsU8 = null;
+  detectedClasses = [];
+  selectedClassIds.clear();
+  exportDirty = true;
+  lastExportResult = null;
+
+  const rInfo = runsMap[runId];
+  if (rInfo) {
+    const spK = Math.round(rInfo.num_gaussians / 1000).toLocaleString('en-US') + 'k splats';
+    const trM = rInfo.num_mesh_triangles >= 1e6
+      ? (rInfo.num_mesh_triangles / 1e6).toFixed(1) + 'M tris'
+      : Math.round(rInfo.num_mesh_triangles / 1000) + 'k tris';
+    document.getElementById('scene-summary').textContent = `${spK} · ${trM}`;
+    document.getElementById('existing-scene-bar').hidden = false;
+    document.getElementById('existing-scene-label').textContent = `Active scene: ${runId}`;
+  }
+
+  const camsRes = await fetch(`/api/runs/${runId}/cameras.json`);
+  const j = await camsRes.json();
+  views = j.views || [];
+  cam.fy = j.fy || 705;
+  cam.baseH = j.height || 576;
+  cam.fxRatio = (j.fx || cam.fy) / cam.fy;
+  sceneMeta.lookAt = j.look_at || [0, 0, 0];
+  sceneMeta.up = j.up || [0, -1, 0];
+  sceneMeta.mpu = j.meters_per_unit || 1.0;
+
+  if (views.length) {
+    const c = sceneMeta.lookAt;
+    const dists = views.map(v => Math.hypot(v.center[0]-c[0], v.center[1]-c[1], v.center[2]-c[2])).sort((a,b)=>a-b);
+    cam.dist = dists[dists.length >> 1] || 3.0;
+    setView(Math.floor(views.length * 0.15));
+  }
+
+  const hadCached = await fetchSemanticLabelsForCurrentRun();
+  if (!hadCached) renderElementList();
+
+  if (currentStage === 2) await ensureSplatLoaded();
+  if (currentStage === 3) await ensureMeshLoaded();
+}
+
+async function refreshRuns(preferId) {
+  const res = await fetch('/api/runs');
+  const j = await res.json();
+  const sel = document.getElementById('run-select');
+  sel.innerHTML = '';
+  runsMap = {};
+  for (const r of j.runs) {
+    runsMap[r.id] = r;
+    const opt = document.createElement('option');
+    opt.value = r.id;
+    opt.textContent = r.id;
+    sel.appendChild(opt);
+  }
+  const pick = (preferId && runsMap[preferId])
+    ? preferId
+    : (runsMap['tree_drone'] ? 'tree_drone' : (j.runs[0] && j.runs[0].id));
+  if (pick) {
+    sel.value = pick;
+    await loadSceneRun(pick);
+  }
+}
+
+document.getElementById('run-select').addEventListener('change', (e) => loadSceneRun(e.target.value));
+
+// =========================================================================
+// Viewport Pointer & Keyboard Controls + Render Loop
+// =========================================================================
 const keys = new Set();
 let drag = null;
+
 canvas.addEventListener('pointerdown', (e) => {
   canvas.setPointerCapture(e.pointerId);
   drag = { x: e.clientX, y: e.clientY, pan: e.button === 2 || e.shiftKey };
@@ -1572,25 +1698,19 @@ canvas.addEventListener('wheel', (e) => {
 }, { passive: false });
 
 addEventListener('keydown', (e) => {
-  if (currentWindow === 1 || e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
+  if (currentStage === 1 || e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
   if (e.key === 'ArrowRight') stepView(1);
   else if (e.key === 'ArrowLeft') stepView(-1);
   else keys.add(e.key.toLowerCase());
 });
 addEventListener('keyup', (e) => keys.delete(e.key.toLowerCase()));
 
-// Main Render Loop
-let lastT = performance.now(), fpsAcc = 0, fpsN = 0;
+let lastT = performance.now();
 function renderLoop(now) {
-  const dt = Math.min((now - lastT) / 1000, 0.1); lastT = now;
-  if (currentWindow !== 1) {
-    fpsAcc += dt; fpsN++;
-    if (fpsAcc > 0.5) {
-      const ms = (1000 * fpsAcc / fpsN).toFixed(1) + ' ms';
-      document.getElementById('stat-fps-splat').textContent = ms;
-      document.getElementById('stat-fps-mesh').textContent = ms;
-      fpsAcc = 0; fpsN = 0;
-    }
+  const dt = Math.min((now - lastT) / 1000, 0.1);
+  lastT = now;
+
+  if (currentStage !== 1) {
     const sp = cam.dist * 0.65 * dt;
     const kmap = { w:[0,0,1], s:[0,0,-1], a:[-1,0,0], d:[1,0,0], q:[0,1,0], e:[0,-1,0] };
     let moved = false;
@@ -1611,10 +1731,8 @@ function renderLoop(now) {
     const t = mulVec(cam.R, cam.C).map(v => -v);
     const Rgl = transpose3(cam.R);
     const clsMask = getActiveClassBitmask();
-    const cropWorld = getWorldCropCenter();
-    const mpu = sceneMeta.mpu || 1.0;
 
-    if ((currentWindow === 2 || currentWindow === 4) && sortedCount) {
+    if (currentStage === 2 && sortedCount) {
       gl.useProgram(splatProg);
       gl.disable(gl.DEPTH_TEST);
       gl.enable(gl.BLEND);
@@ -1624,29 +1742,14 @@ function renderLoop(now) {
       gl.uniform2f(gl.getUniformLocation(splatProg, 'u_focal'), f * cam.fxRatio, f);
       gl.uniform2f(gl.getUniformLocation(splatProg, 'u_viewport'), canvas.width, canvas.height);
       gl.uniform1f(gl.getUniformLocation(splatProg, 'u_scale_mult'), splatScaleMult);
-
-      const isFullLive = (currentWindow === 4) || (splatVariant === 'full');
-      const activeMask = isFullLive ? clsMask : (0xffffffff >>> 0);
-      const spatialOn = (currentWindow === 4 && useSpatialCrop) ? 1 : 0;
-      const hasAnyFilter = (selectedClassIds.size > 0) || (currentWindow === 4 && useSpatialCrop);
-      const vizMode = !hasAnyFilter ? 0 : (currentWindow === 4 ? cropPreviewMode : 2);
-
-      gl.uniform1ui(gl.getUniformLocation(splatProg, 'u_class_mask'), activeMask);
-      gl.uniform1i(gl.getUniformLocation(splatProg, 'u_filter_viz'), vizMode);
-      gl.uniform1i(gl.getUniformLocation(splatProg, 'u_use_spatial'), spatialOn);
-      gl.uniform3fv(gl.getUniformLocation(splatProg, 'u_crop_center'), cropWorld);
-      gl.uniform3fv(gl.getUniformLocation(splatProg, 'u_crop_up'), sceneMeta.up);
-      gl.uniform4f(
-        gl.getUniformLocation(splatProg, 'u_crop_bounds'),
-        cropParams.radM / mpu, cropParams.hMinM / mpu, cropParams.hMaxM / mpu, cropParams.minOpac
-      );
+      gl.uniform1ui(gl.getUniformLocation(splatProg, 'u_class_mask'), clsMask);
 
       gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D, splatTex);
       gl.uniform1i(gl.getUniformLocation(splatProg, 'u_tex'), 0);
       gl.bindVertexArray(splatVao);
       gl.drawArraysInstanced(gl.TRIANGLE_FAN, 0, 4, sortedCount);
-    } else if (currentWindow === 3 && meshIndexCount) {
+    } else if (currentStage === 3 && meshIndexCount) {
       gl.useProgram(meshProg);
       gl.disable(gl.BLEND);
       gl.enable(gl.DEPTH_TEST);
@@ -1655,16 +1758,7 @@ function renderLoop(now) {
       gl.uniform2f(gl.getUniformLocation(meshProg, 'u_focal'), f * cam.fxRatio, f);
       gl.uniform2f(gl.getUniformLocation(meshProg, 'u_viewport'), canvas.width, canvas.height);
       gl.uniform1i(gl.getUniformLocation(meshProg, 'u_shaded'), meshShading);
-
-      const isFullMesh = (meshVariant === 'full');
-      gl.uniform1ui(gl.getUniformLocation(meshProg, 'u_class_mask'), isFullMesh ? clsMask : (0xffffffff >>> 0));
-      gl.uniform1i(gl.getUniformLocation(meshProg, 'u_use_spatial'), (isFullMesh && meshApplySpatialCrop) ? 1 : 0);
-      gl.uniform3fv(gl.getUniformLocation(meshProg, 'u_crop_center'), cropWorld);
-      gl.uniform3fv(gl.getUniformLocation(meshProg, 'u_crop_up'), sceneMeta.up);
-      gl.uniform3f(
-        gl.getUniformLocation(meshProg, 'u_crop_bounds'),
-        cropParams.radM / mpu, cropParams.hMinM / mpu, cropParams.hMaxM / mpu
-      );
+      gl.uniform1ui(gl.getUniformLocation(meshProg, 'u_class_mask'), clsMask);
 
       gl.bindVertexArray(meshVao);
       gl.drawElements(gl.TRIANGLES, meshIndexCount, gl.UNSIGNED_INT, 0);
@@ -1674,96 +1768,7 @@ function renderLoop(now) {
   requestAnimationFrame(renderLoop);
 }
 
-async function loadSceneRun(runId) {
-  currentRun = runId;
-  loadedSplatKey = null;
-  loadedMeshKey = null;
-  splatRawBuffer = null;
-  splatLabelsU8 = null;
-  meshLabelsU8 = null;
-  detectedClasses = [];
-  selectedClassIds.clear();
-
-  const camsRes = await fetch(`/api/runs/${runId}/cameras.json`);
-  const j = await camsRes.json();
-  views = j.views || [];
-  cam.fy = j.fy || 705;
-  cam.baseH = j.height || 576;
-  cam.fxRatio = (j.fx || cam.fy) / cam.fy;
-  sceneMeta.lookAt = j.look_at || [0, 0, 0];
-  sceneMeta.up = j.up || [0, -1, 0];
-  sceneMeta.axX = j.axis_x || [1, 0, 0];
-  sceneMeta.axY = j.axis_y || [0, 0, 1];
-  sceneMeta.mpu = j.meters_per_unit || 1.0;
-
-  if (views.length) {
-    const c = sceneMeta.lookAt;
-    const dists = views.map(v => Math.hypot(v.center[0]-c[0], v.center[1]-c[1], v.center[2]-c[2])).sort((a,b)=>a-b);
-    cam.dist = dists[dists.length >> 1] || 3.0;
-    setView(Math.floor(views.length * 0.15));
-  }
-  document.getElementById('stat-cams').textContent = views.length;
-  document.getElementById('stat-scale').textContent = `${sceneMeta.mpu.toFixed(2)} m/unit`;
-
-  const base = `/api/runs/${runId}`;
-  document.getElementById('dl-scene-ply').href = `${base}/scene.ply?download=1&filename=${encodeURIComponent(runId + '_full_splat.ply')}`;
-  document.getElementById('dl-full-glb').href  = `${base}/mesh.glb?download=1&filename=${encodeURIComponent(runId + '_full_mesh.glb')}`;
-  document.getElementById('dl-full-ply').href  = `${base}/mesh.ply?download=1&filename=${encodeURIComponent(runId + '_full_mesh.ply')}`;
-  harvestDirty = true;
-  lastHarvestResult = null;
-  updateDynamicButtonNames();
-
-  const hadCachedSem = await fetchSemanticLabelsForCurrentRun();
-  if (hadCachedSem) {
-    document.getElementById('yolo-status').textContent = `Loaded ${detectedClasses.length} cached YOLO classes`;
-  } else {
-    renderYoloCheckboxes({});
-    document.getElementById('yolo-status').textContent = 'Ready to scan 3DGS views';
-  }
-
-  if (currentWindow === 2) await ensureSplatLoaded(splatVariant);
-  if (currentWindow === 3) await ensureMeshLoaded(meshVariant);
-  if (currentWindow === 4) await ensureSplatLoaded('full');
-}
-
-async function refreshRuns(preferId) {
-  const res = await fetch('/api/runs');
-  const j = await res.json();
-  const sel = document.getElementById('run-select');
-  sel.innerHTML = '';
-  runsMap = {};
-  for (const r of j.runs) {
-    runsMap[r.id] = r;
-    const opt = document.createElement('option');
-    opt.value = r.id;
-    opt.textContent = `${r.id} (${(r.num_gaussians/1000).toFixed(0)}k splats)`;
-    sel.appendChild(opt);
-  }
-  const pick = (preferId && runsMap[preferId]) ? preferId : (runsMap['tree_drone'] ? 'tree_drone' : (j.runs[0] && j.runs[0].id));
-  if (pick) {
-    sel.value = pick;
-    await loadSceneRun(pick);
-  }
-}
-document.getElementById('run-select').addEventListener('change', (e) => loadSceneRun(e.target.value));
-
 (async () => {
-  const hwRes = await fetch('/api/hardware');
-  const hw = await hwRes.json();
-  const pill = document.getElementById('hw-pill');
-  if (hw.has_cuda) {
-    pill.className = 'hw-badge cuda';
-    pill.textContent = `CUDA Ready · ${hw.primary_gpu}`;
-    selectComputeMode('cuda_nurec');
-  } else {
-    pill.className = 'hw-badge notebook';
-    pill.textContent = `Notebook Mode · ${hw.primary_gpu} (No CUDA)`;
-    selectComputeMode('notebook_wgpu');
-  }
-  document.getElementById('hw-details').innerHTML =
-    `<strong>Detected Hardware:</strong> ${hw.primary_gpu} &middot; ${hw.cpu_threads} CPU threads &middot; ` +
-    `CUDA: ${hw.has_cuda ? 'Yes' : 'Not detected (wgpu/CPU active; NuRec Harmonizer bundles exported for external CUDA/Omniverse)'}`;
-
   await refreshRuns('tree_drone');
   requestAnimationFrame(renderLoop);
 })();
